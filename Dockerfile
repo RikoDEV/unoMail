@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # unoMail: mail server, web client, admin panel, Rspamd and ClamAV in one container.
 # Base images are pinned by digest (Renovate updates them): a re-pushed tag cannot change a build.
 
