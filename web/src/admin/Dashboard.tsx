@@ -1,4 +1,4 @@
-import { Alert, Box, Card, CardContent, Chip, Link, Skeleton, Stack, TableBody, TableCell, TableHead, TableRow, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Alert, Box, Button, Card, CardContent, Chip, Skeleton, Stack, TableBody, TableCell, TableHead, TableRow, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { formatBytes, get } from '../lib/api';
@@ -325,7 +325,11 @@ export function DashboardPage() {
         </Alert>
       )}
       {data.blocked_accounts > 0 && (
-        <Alert severity="error" sx={{ mb: 2 }}>
+        <Alert
+          severity="error"
+          sx={{ mb: 2 }}
+          action={<Button color="inherit" size="small" variant="outlined" component={RouterLink} to="/admin/mailboxes">{t('Review in Mailboxes')}</Button>}
+        >
           {t('{{count}} accounts are blocked from sending because of suspicious outbound activity.', { count: data.blocked_accounts })}
           <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
             {data.blocked.map((account) => (
@@ -335,7 +339,6 @@ export function DashboardPage() {
               </li>
             ))}
           </Box>
-          <Link component={RouterLink} to="/admin/mailboxes" sx={{ display: 'inline-block', mt: 0.5 }}>{t('Review in Mailboxes')}</Link>
         </Alert>
       )}
       <Box sx={{ display: 'grid', gap: { xs: 1, sm: 2 }, mb: 3, gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(auto-fill, minmax(170px, 1fr))' } }}>
