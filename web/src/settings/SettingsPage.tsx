@@ -16,6 +16,7 @@ import { SignaturesCard } from './Signatures';
 import { ApiError, del, formatBytes, formatTime, get, post, put, errorText } from '../lib/api';
 import { UsageBar, useLoad } from '../admin/common';
 import { useAuth } from '../app';
+import { passwordProblem, usePasswordPolicy } from '../lib/passwordPolicy';
 import { AppearanceCard, MessageListCard, NotificationsCard, SendingCard } from './Webmail';
 import { AddonsCard } from './Addons';
 import { InboxCard } from './Inbox';
@@ -142,7 +143,8 @@ export default function SettingsPage() {
   if (!account) return null;
 
   const mismatch = confirm.length > 0 && next !== confirm;
-  const tooShort = next.length > 0 && next.length < 10;
+  const policy = usePasswordPolicy();
+  const problem = next.length > 0 ? passwordProblem(next, policy) : '';
 
   async function changePassword(event: FormEvent) {
     event.preventDefault();
@@ -205,11 +207,11 @@ export default function SettingsPage() {
         <Stack component="form" spacing={2} onSubmit={changePassword} sx={{ maxWidth: 380 }}>
           {error && <Alert severity="error">{error}</Alert>}
           <TextField label={t('Current password')} type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />
-          <TextField label={t('New password')} type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} required error={tooShort} helperText={tooShort ? t('Use at least 10 characters') : ''} />
+          <TextField label={t('New password')} type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} required error={!!problem} helperText={problem} />
           <TextField label={t('Repeat new password')} type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required error={mismatch} helperText={mismatch ? t('The passwords do not match') : ''} />
           <FormControlLabel control={<Switch checked={revokeApps} onChange={(e) => setRevokeApps(e.target.checked)} />} label={t('Also revoke app passwords (mail, calendar and contacts programs)')} />
           <Box>
-            <Button type="submit" variant="contained" disabled={!current || next.length < 10 || next !== confirm}>
+            <Button type="submit" variant="contained" disabled={!current || !next || !!passwordProblem(next, policy) || next !== confirm}>
               {t('Change password')}
             </Button>
           </Box>

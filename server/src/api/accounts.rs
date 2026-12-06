@@ -235,7 +235,7 @@ pub async fn update(
     }
     let password_hash = match &req.password {
         Some(password) => {
-            auth::validate_new_password(password).map_err(ApiError::bad)?;
+            crate::password::Policy::from_settings(&state.rt()).check(password, &current.email).map_err(ApiError::bad)?;
             Some(auth::hash_password(password).await?)
         }
         None => None,

@@ -50,6 +50,21 @@ pub struct Runtime {
     /// Ask GitHub whether a newer unoMail release is out (shown on the dashboard).
     #[serde(default = "yes")]
     pub update_check_enabled: bool,
+    /// Shortest password accepted when one is set or changed. Existing passwords keep working.
+    #[serde(default = "password_min_length")]
+    pub password_min_length: i64,
+    /// Character kinds a new password must contain.
+    #[serde(default)]
+    pub password_require_lowercase: bool,
+    #[serde(default)]
+    pub password_require_uppercase: bool,
+    #[serde(default)]
+    pub password_require_digit: bool,
+    #[serde(default)]
+    pub password_require_symbol: bool,
+    /// Refuse common passwords, repetitions and sequences, and passwords built on the account's own address.
+    #[serde(default = "yes")]
+    pub password_reject_weak: bool,
     /// Days a message stays in Trash before it is deleted for good (0: forever).
     #[serde(default = "thirty")]
     pub trash_retention_days: i64,
@@ -347,6 +362,10 @@ fn yes() -> bool {
     true
 }
 
+fn password_min_length() -> i64 {
+    10
+}
+
 fn thirty() -> i64 {
     30
 }
@@ -404,6 +423,9 @@ impl Runtime {
     }
 
     pub fn validate(&self) -> Result<(), String> {
+        if !(8..=128).contains(&self.password_min_length) {
+            return Err("the minimum password length must be between 8 and 128 characters".into());
+        }
         if !(0..=3650).contains(&self.trash_retention_days) || !(0..=3650).contains(&self.junk_retention_days) {
             return Err("retention must be between 0 (keep forever) and 3650 days".into());
         }
@@ -663,6 +685,8 @@ mod tests {
 
         for bad in [
             json!({ "max_recipients": 0 }),
+            json!({ "password_min_length": 7 }),
+            json!({ "password_min_length": 129 }),
             json!({ "max_recipients": "many" }),
             json!({ "max_message_size": 10 }),
             json!({ "abuseipdb_threshold": 101 }),

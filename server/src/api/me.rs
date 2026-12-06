@@ -25,6 +25,20 @@ pub async fn retention(State(state): State<AppState>, _session: Session) -> Json
     Ok(Json(json!({ "trash_days": rt.trash_retention_days, "junk_days": rt.junk_retention_days })))
 }
 
+/// What a new password must be like, so the forms can say so before submitting. The check for
+/// weak passwords stays on the server.
+pub async fn password_policy(State(state): State<AppState>, _session: Session) -> JsonResult<Value> {
+    let policy = crate::password::Policy::from_settings(&state.rt());
+    Ok(Json(json!({
+        "min_length": policy.min_length,
+        "lowercase": policy.lowercase,
+        "uppercase": policy.uppercase,
+        "digit": policy.digit,
+        "symbol": policy.symbol,
+        "reject_weak": policy.reject_weak,
+    })))
+}
+
 /// Mail sent over the last hour against this mailbox's hourly sending limits.
 pub async fn sending(State(state): State<AppState>, session: Session) -> JsonResult<Value> {
     let (messages, recipients, max_messages, max_recipients, blocked) = crate::security::outbound::usage(&state, session.account.id).await?;

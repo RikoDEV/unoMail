@@ -7,6 +7,7 @@ pub mod app;
 pub mod auth;
 pub mod backup;
 pub mod bayes;
+pub mod password;
 pub mod blobstore;
 pub mod calendar;
 pub mod captcha;

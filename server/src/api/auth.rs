@@ -259,7 +259,7 @@ pub async fn change_password(State(state): State<AppState>, session: Session, Js
         Err(AuthError::RateLimited) => return Err(ApiError::RateLimited),
         Err(_) => return Err(ApiError::InvalidCredentials),
     }
-    auth::validate_new_password(&req.new_password).map_err(ApiError::bad)?;
+    crate::password::Policy::from_settings(&state.rt()).check(&req.new_password, &session.account.email).map_err(ApiError::bad)?;
     if req.new_password == req.current_password {
         return Err(ApiError::bad("the new password must differ from the current one"));
     }

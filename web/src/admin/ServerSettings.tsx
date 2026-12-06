@@ -154,6 +154,23 @@ const GROUPS: Group[] = [
     ],
   },
   {
+    title: t('Passwords'),
+    description: t('Rules for passwords set when a mailbox is created or a password is reset or changed. Passwords already in use keep working until they are changed.'),
+    fields: [
+      { key: 'password_min_length', label: t('Minimum length'), help: t('Number of characters, between 8 and 128'), kind: 'number', min: 8, max: 128 },
+      { key: 'password_require_lowercase', label: t('Require a lowercase letter'), help: t('At least one letter in lower case'), kind: 'bool' },
+      { key: 'password_require_uppercase', label: t('Require an uppercase letter'), help: t('At least one letter in upper case'), kind: 'bool' },
+      { key: 'password_require_digit', label: t('Require a digit'), help: t('At least one number'), kind: 'bool' },
+      { key: 'password_require_symbol', label: t('Require a symbol'), help: t('At least one character that is neither a letter nor a digit, such as ! or -'), kind: 'bool' },
+      {
+        key: 'password_reject_weak',
+        label: t('Refuse weak passwords'),
+        help: t('Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address'),
+        kind: 'bool',
+      },
+    ],
+  },
+  {
     title: t('Sign-in captcha'),
     description: t('Ask for a captcha on the web sign-in page before the password is checked. ALTCHA is a proof of work solved by the browser: it needs no account and sends nothing to anyone else.'),
     fields: [

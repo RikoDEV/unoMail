@@ -142,6 +142,7 @@ const OPERATIONS: &[(&str, &str, &str, &str, &str)] = &[
     ("delete", "/api/me/labels", "user", "Remove a label from every message (?name=)", "user"),
     ("post", "/api/me/labels/rename", "user", "Rename a label", "user"),
     ("get", "/api/me/sending", "user", "Mail sent over the last hour against the hourly sending limits", "user"),
+    ("get", "/api/me/password-policy", "user", "Length and character requirements for a new password", "user"),
     ("get", "/api/me/retention", "user", "Days after which Trash and Junk are emptied", "user"),
     ("get", "/api/me/link-safety", "mail", "Tracking parameters removed from links, and whether phishing links are flagged", "user"),
     ("post", "/api/me/link-check", "mail", "Which of the given link hosts belong to known phishing domains", "user"),

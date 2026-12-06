@@ -194,6 +194,33 @@ test.describe('administration features', () => {
     await expect(page.getByRole('row', { name: /Recipients per message/ }).getByText('default')).toBeVisible();
   });
 
+  test('password rules from the settings show in the mailbox form', async ({ page }) => {
+    await openAdmin(page, 'Server settings');
+    await page.getByRole('textbox', { name: 'Minimum length' }).fill('14');
+    await page.getByRole('row', { name: /Minimum length/ }).getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('Setting saved')).toBeVisible();
+    await page.getByRole('switch', { name: 'Require a digit' }).click();
+    await expect(page.getByRole('switch', { name: 'Require a digit' })).toBeChecked();
+
+    await openAdmin(page, 'Mailboxes');
+    await page.getByRole('button', { name: 'Add mailbox' }).click();
+    const dialog = page.getByRole('dialog');
+    const password = dialog.getByLabel('Password', { exact: true });
+    await password.fill('twelve-chars!');
+    await expect(dialog.getByText('Use at least 14 characters')).toBeVisible();
+    await password.fill('fourteen-chars-x');
+    await expect(dialog.getByText('Add a digit')).toBeVisible();
+    await password.fill('fourteen-chars-1');
+    await expect(dialog.getByText('Add a digit')).toBeHidden();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    // Back to the defaults, so the other tests create mailboxes as before.
+    await openAdmin(page, 'Server settings');
+    await page.getByRole('button', { name: 'Reset Minimum length' }).click();
+    await page.getByRole('button', { name: 'Reset Require a digit' }).click();
+    await expect(page.getByRole('row', { name: /Minimum length/ }).getByText('default')).toBeVisible();
+  });
+
   test('DMARC reports are uploaded and summarised', async ({ page }) => {
     const now = Math.floor(Date.now() / 1000);
     const xml = `<?xml version="1.0"?><feedback>

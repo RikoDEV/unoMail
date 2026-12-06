@@ -5,6 +5,7 @@ import { Children, cloneElement, Fragment, isValidElement, type ReactElement, ty
 import { t, uiLocale } from '../i18n';
 import { useTitle } from '../ui/shell';
 import { errorText } from '../lib/api';
+import { DEFAULT_POLICY, passwordProblem, type PasswordPolicy } from '../lib/passwordPolicy';
 export { useLoad } from '../lib/useLoad';
 
 /** Wraps mutations: shows failures inline and successes as a toast. */
@@ -118,7 +119,7 @@ export const validators = {
   domain: (v: string) => (/^(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$/i.test(v.trim()) ? '' : t('Enter a valid domain name, e.g. example.com')),
   // Letters and digits of any script are valid in the local part (internationalized addresses).
   email: (v: string) => (/^[\p{L}\p{N}._+-]+@[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+$/u.test(v.trim()) ? '' : t('Enter a valid e-mail address')),
-  password: (v: string) => (v.length >= 10 ? '' : t('Use at least 10 characters')),
+  password: (v: string, policy: PasswordPolicy = DEFAULT_POLICY) => passwordProblem(v, policy),
 };
 
 /** A table that scrolls sideways inside its own box when the screen is too narrow for it. */

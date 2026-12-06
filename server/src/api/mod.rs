@@ -504,6 +504,7 @@ pub fn router(state: AppState) -> Router {
         .route("/accounts/{id}/import", get(admin::import_list).post(admin::import_start))
         .route("/me/sending", get(me::sending))
         .route("/me/retention", get(me::retention))
+        .route("/me/password-policy", get(me::password_policy))
         .route("/me/link-safety", get(me::link_safety))
         .route("/me/link-check", post(me::link_check))
         .route("/admin/phishing-list", get(admin::phishing_list_status))

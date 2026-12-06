@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { del, formatBytes, get, patch, post, errorText } from '../lib/api';
 import { useAuth } from '../app';
+import { usePasswordPolicy } from '../lib/passwordPolicy';
 import { ConfirmDialog, DialogButtons, PageHeader, routeBy, ScrollTable, StatusChip, UsageBar, useAction, useFormAction, useLoad, validators } from './common';
 
 import { t, uiLocale } from '../i18n';
@@ -234,6 +235,7 @@ export function Mailboxes() {
   const { account } = useAuth();
   const isSuper = account?.role === 'super_admin';
   const [search, setSearch] = useState('');
+  const passwordPolicy = usePasswordPolicy();
   const [params, setParams] = useSearchParams();
   const blockedOnly = params.get('blocked') === '1';
   const [query, setQuery] = useState('');
@@ -261,7 +263,7 @@ export function Mailboxes() {
   const errors = form
     ? {
         email: editing ? '' : validators.email(form.email),
-        password: form.password || !editing ? validators.password(form.password) : '',
+        password: form.password || !editing ? validators.password(form.password, passwordPolicy) : '',
         quota: /^\d+$/.test(form.quota_mb) ? '' : t('Enter a whole number of megabytes (0 = unlimited)'),
         limits: LIMIT_FIELDS.some((field) => !/^\s*([1-9]\d*)?\s*$/.test(form.limits[field])),
       }

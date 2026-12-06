@@ -36,8 +36,14 @@ pub struct NewAccount<'a> {
 }
 
 pub async fn create_account(app: &App, new: NewAccount<'_>) -> ApiResult<Account> {
+    let policy = crate::password::Policy::from_settings(&app.rt());
+    create_account_under(app, new, policy).await
+}
+
+/// Like [`create_account`], under the given password rules.
+async fn create_account_under(app: &App, new: NewAccount<'_>, policy: crate::password::Policy) -> ApiResult<Account> {
     let address = Address::parse_local(new.email).ok_or_else(|| ApiError::bad("invalid e-mail address"))?;
-    auth::validate_new_password(new.password).map_err(ApiError::bad)?;
+    policy.check(new.password, new.email).map_err(ApiError::bad)?;
     if new.display_name.chars().count() > 200 || new.display_name.chars().any(|c| c.is_control()) {
         return Err(ApiError::bad("invalid display name"));
     }
@@ -213,9 +219,16 @@ pub async fn bootstrap_admin(app: &App) -> anyhow::Result<()> {
     }
     let generated = app.cfg.admin_password.is_none();
     let password = app.cfg.admin_password.clone().unwrap_or_else(random_token);
-    create_account(
+    // The operator chose this password (or it is random): the weak-password check would only
+    // stop the server from starting, so it warns instead. Length and characters still apply.
+    let policy = crate::password::Policy::from_settings(&app.rt());
+    if !generated && crate::password::is_weak(&password, &email) {
+        tracing::warn!("UNOMAIL_ADMIN_PASSWORD is easy to guess; change it from the settings of the administrator mailbox");
+    }
+    create_account_under(
         app,
         NewAccount { email: &email, password: &password, display_name: "Administrator", role: Role::SuperAdmin, quota_bytes: None },
+        crate::password::Policy { reject_weak: false, ..policy },
     )
     .await
     .map_err(|e| anyhow::anyhow!("cannot create the initial administrator: {e}"))?;

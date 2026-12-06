@@ -12,26 +12,10 @@ use sqlx::SqlitePool;
 
 use crate::util::now;
 
-pub const MIN_PASSWORD_LEN: usize = 10;
-pub const MAX_PASSWORD_LEN: usize = 256;
-
 /// Hash verified when the account does not exist, so that response time does not reveal
 /// which addresses are valid.
 static DUMMY_HASH: LazyLock<String> =
     LazyLock::new(|| hash_password_sync("unomail-dummy-password").expect("hashing a constant cannot fail"));
-
-pub fn validate_new_password(password: &str) -> Result<(), &'static str> {
-    if password.chars().count() < MIN_PASSWORD_LEN {
-        return Err("password must be at least 10 characters long");
-    }
-    if password.len() > MAX_PASSWORD_LEN {
-        return Err("password is too long");
-    }
-    if password.chars().any(|c| c.is_control()) {
-        return Err("password must not contain control characters");
-    }
-    Ok(())
-}
 
 fn hash_password_sync(password: &str) -> anyhow::Result<String> {
     let hash = Argon2::default()
@@ -649,7 +633,7 @@ pub async fn authenticate_with(
     protocol: Protocol,
 ) -> Result<(Account, Credential), AuthError> {
     let email = crate::util::login_address(email);
-    if email.len() > 320 || password.len() > MAX_PASSWORD_LEN {
+    if email.len() > 320 || password.len() > crate::password::MAX_LEN {
         return Err(AuthError::Invalid);
     }
     if !limiter.attempt(&email, ip) {
@@ -787,14 +771,6 @@ mod tests {
         assert!(verify_password_sync("correct horse battery", &hash));
         assert!(!verify_password_sync("wrong", &hash));
         assert!(!verify_password_sync("anything", "not-a-hash"));
-    }
-
-    #[test]
-    fn password_policy() {
-        assert!(validate_new_password("short").is_err());
-        assert!(validate_new_password("long enough password").is_ok());
-        assert!(validate_new_password("with\nnewline!!").is_err());
-        assert!(validate_new_password(&"x".repeat(MAX_PASSWORD_LEN + 1)).is_err());
     }
 
     #[test]
