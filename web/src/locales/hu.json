@@ -2416,5 +2416,10 @@
   "Webhooks {{hooks}} · push subscriptions {{push}} (expired {{expired}})": "Webhookok {{hooks}} · push-feliratkozások {{push}} (lejárt {{expired}})",
   "Tasks {{tasks}} · shared {{shares}} · contacts {{contacts}} · accounts with calendars {{calendarUsers}}, with contacts {{contactUsers}}": "Feladatok {{tasks}} · megosztott {{shares}} · névjegyek {{contacts}} · naptáras fiókok {{calendarUsers}}, névjegyes fiókok {{contactUsers}}",
   "Failed runs in 7 days: {{value}}": "Sikertelen futások 7 nap alatt: {{value}}",
-  "Unauthenticated: {{value}}": "Nem hitelesített: {{value}}"
+  "Unauthenticated: {{value}}": "Nem hitelesített: {{value}}",
+  "Legitimate mail judged as spam": "Szabályos levél spamnek ítélve",
+  "Spam judged as legitimate": "Spam szabályosnak ítélve",
+  "Per day: spam (blue), not spam (green)": "Naponta: spam (kék), nem spam (zöld)",
+  "Per day: contacts added (blue), calendar changes (green)": "Naponta: hozzáadott névjegyek (kék), naptárváltozások (zöld)",
+  "{{value}} of {{total}}": "{{value}} / {{total}}"
 }

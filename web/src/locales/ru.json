@@ -2512,5 +2512,10 @@
   "Webhooks {{hooks}} · push subscriptions {{push}} (expired {{expired}})": "Вебхуков {{hooks}} · push-подписок {{push}} (истекло {{expired}})",
   "Tasks {{tasks}} · shared {{shares}} · contacts {{contacts}} · accounts with calendars {{calendarUsers}}, with contacts {{contactUsers}}": "Задач {{tasks}} · общих {{shares}} · контактов {{contacts}} · записей с календарями {{calendarUsers}}, с контактами {{contactUsers}}",
   "Failed runs in 7 days: {{value}}": "Неудачных запусков за 7 дней: {{value}}",
-  "Unauthenticated: {{value}}": "Без проверки подлинности: {{value}}"
+  "Unauthenticated: {{value}}": "Без проверки подлинности: {{value}}",
+  "Legitimate mail judged as spam": "Нужная почта, признанная спамом",
+  "Spam judged as legitimate": "Спам, признанный нужной почтой",
+  "Per day: spam (blue), not spam (green)": "В день: спам (синий), не спам (зелёный)",
+  "Per day: contacts added (blue), calendar changes (green)": "В день: добавленные контакты (синий), изменения календаря (зелёный)",
+  "{{value}} of {{total}}": "{{value}} из {{total}}"
 }

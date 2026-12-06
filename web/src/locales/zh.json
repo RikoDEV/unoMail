@@ -2368,5 +2368,10 @@
   "Webhooks {{hooks}} · push subscriptions {{push}} (expired {{expired}})": "Webhook {{hooks}} · 推送订阅 {{push}}（已过期 {{expired}}）",
   "Tasks {{tasks}} · shared {{shares}} · contacts {{contacts}} · accounts with calendars {{calendarUsers}}, with contacts {{contactUsers}}": "任务 {{tasks}} · 共享 {{shares}} · 联系人 {{contacts}} · 使用日历的账户 {{calendarUsers}}，使用联系人的账户 {{contactUsers}}",
   "Failed runs in 7 days: {{value}}": "7天内失败的运行：{{value}}",
-  "Unauthenticated: {{value}}": "未通过验证：{{value}}"
+  "Unauthenticated: {{value}}": "未通过验证：{{value}}",
+  "Legitimate mail judged as spam": "被判为垃圾邮件的正常邮件",
+  "Spam judged as legitimate": "被判为正常邮件的垃圾邮件",
+  "Per day: spam (blue), not spam (green)": "每日：垃圾邮件（蓝色），非垃圾邮件（绿色）",
+  "Per day: contacts added (blue), calendar changes (green)": "每日：新增联系人（蓝色），日历变更（绿色）",
+  "{{value}} of {{total}}": "{{total}}封中有{{value}}封"
 }

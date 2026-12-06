@@ -2416,5 +2416,10 @@
   "Webhooks {{hooks}} · push subscriptions {{push}} (expired {{expired}})": "Webhooks {{hooks}} · pushprenumerationer {{push}} (utgångna {{expired}})",
   "Tasks {{tasks}} · shared {{shares}} · contacts {{contacts}} · accounts with calendars {{calendarUsers}}, with contacts {{contactUsers}}": "Uppgifter {{tasks}} · delade {{shares}} · kontakter {{contacts}} · konton med kalendrar {{calendarUsers}}, med kontakter {{contactUsers}}",
   "Failed runs in 7 days: {{value}}": "Misslyckade körningar på 7 dagar: {{value}}",
-  "Unauthenticated: {{value}}": "Ej autentiserade: {{value}}"
+  "Unauthenticated: {{value}}": "Ej autentiserade: {{value}}",
+  "Legitimate mail judged as spam": "Legitim e-post bedömd som skräppost",
+  "Spam judged as legitimate": "Skräppost bedömd som legitim",
+  "Per day: spam (blue), not spam (green)": "Per dag: skräppost (blått), inte skräppost (grönt)",
+  "Per day: contacts added (blue), calendar changes (green)": "Per dag: tillagda kontakter (blått), kalenderändringar (grönt)",
+  "{{value}} of {{total}}": "{{value}} av {{total}}"
 }

@@ -2464,5 +2464,10 @@
   "Webhooks {{hooks}} · push subscriptions {{push}} (expired {{expired}})": "Webhookuri {{hooks}} · abonamente push {{push}} (expirate {{expired}})",
   "Tasks {{tasks}} · shared {{shares}} · contacts {{contacts}} · accounts with calendars {{calendarUsers}}, with contacts {{contactUsers}}": "Sarcini {{tasks}} · partajate {{shares}} · contacte {{contacts}} · conturi cu calendare {{calendarUsers}}, cu contacte {{contactUsers}}",
   "Failed runs in 7 days: {{value}}": "Rulări eșuate în 7 zile: {{value}}",
-  "Unauthenticated: {{value}}": "Neautentificate: {{value}}"
+  "Unauthenticated: {{value}}": "Neautentificate: {{value}}",
+  "Legitimate mail judged as spam": "Poștă legitimă considerată spam",
+  "Spam judged as legitimate": "Spam considerat legitim",
+  "Per day: spam (blue), not spam (green)": "Pe zi: spam (albastru), nu e spam (verde)",
+  "Per day: contacts added (blue), calendar changes (green)": "Pe zi: contacte adăugate (albastru), modificări ale calendarului (verde)",
+  "{{value}} of {{total}}": "{{value}} din {{total}}"
 }

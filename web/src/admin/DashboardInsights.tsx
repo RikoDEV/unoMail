@@ -17,7 +17,7 @@ interface MailHealth {
   tls: { ok: number; total: number; failing: (Named & { domain: string; kind: string })[]; reported: { policy: string; successes: number; failures: number }[] };
 }
 interface Abuse {
-  learning: { first_day: number; days: { day: number; spam: number; ham: number }[]; learners: number; reports: (Named & { type: string })[] };
+  learning: { first_day: number; days: { day: number; spam: number; ham: number }[]; learners: number; feedback: { day: number; outcome: string; count: number }[]; reports: (Named & { type: string })[] };
   attacked: { accounts: { email: string; failures: number; addresses: number }[]; unknown_user: number };
   filters: { greylisted: number; greylist_passed: number; blacklist_rules: number; blacklist_hits: number; top_rules: { network: string; hits: number; source: string }[]; blocked_senders: number };
 }
@@ -32,7 +32,7 @@ interface Operations {
   backup: { last: { status: string; started_at: number; finished_at: number | null; bytes: number } | null; last_ok: number | null; failed_week: number };
   dkim: { domains: number; unsigned: string[]; unsigned_count: number; old_keys: string[] };
   notifications: { webhooks: number; failing_count: number; failing: { host: string; status: string; at: number | null }[]; push: number; push_verified: number; push_expired: number };
-  groupware: { calendars: number; events: number; tasks: number; shares: number; contacts: number; address_books: number; accounts_with_events: number; accounts_with_contacts: number; first_day: number; contacts_added: { day: number; count: number }[] };
+  groupware: { calendars: number; events: number; tasks: number; shares: number; contacts: number; address_books: number; accounts_with_events: number; accounts_with_contacts: number; first_day: number; calendar_changed: { day: number; count: number }[]; contacts_added: { day: number; count: number }[] };
 }
 
 const percent = (part: number, whole: number) => (whole > 0 ? `${Math.round((part * 100) / whole)}%` : '–');
@@ -79,6 +79,15 @@ function InsightCard({ title, value, hint, rows, data }: { title: string; value?
       </CardContent>
     </Card>
   );
+}
+
+/** Two daily counts side by side: the first as `a`, the second as `b`. */
+function perDay(first: { day: number; count: number }[], second: { day: number; count: number }[]) {
+  const days = new Map<number, { day: number; a: number; b: number }>();
+  for (const [list, key] of [[first, 'a'], [second, 'b']] as const) {
+    for (const { day, count } of list) days.set(day, { ...(days.get(day) ?? { day, a: 0, b: 0 }), [key]: count });
+  }
+  return [...days.values()];
 }
 
 /** Daily bars for a short history; decoration next to the figure, so hidden from screen readers. */
@@ -183,6 +192,9 @@ function AbuseGroup() {
   const ham = learning?.days.reduce((sum, d) => sum + d.ham, 0) ?? 0;
   const filters = data?.filters;
   const attacked = data?.attacked;
+  // Where the personal filter's verdict and the users' decisions differ.
+  const outcome = (name: string) => learning?.feedback.filter((f) => f.outcome === name).reduce((sum, f) => sum + f.count, 0) ?? 0;
+  const [wrong, cleared, missed, caught] = [outcome('wrong'), outcome('cleared'), outcome('missed'), outcome('caught')];
   return (
     <Group title={t('Abuse and spam')} error={error}>
       <InsightCard
@@ -193,9 +205,14 @@ function AbuseGroup() {
           <>
             {t('Spam {{spam}} · not spam {{ham}} · people training {{people}}', { spam, ham, people: learning.learners })}
             <Bars first={learning.first_day} series={14} days={learning.days.map((d) => ({ day: d.day, a: d.spam, b: d.ham }))} />
+            {t('Per day: spam (blue), not spam (green)')}
           </>
         )}
-        rows={learning?.reports.map((r) => ({ label: t('{{type}} reports from other providers', { type: r.type }), value: String(r.count) }))}
+        rows={learning && [
+          ...(wrong + cleared > 0 ? [{ label: t('Legitimate mail judged as spam'), value: t('{{value}} of {{total}}', { value: wrong, total: wrong + cleared }) }] : []),
+          ...(missed + caught > 0 ? [{ label: t('Spam judged as legitimate'), value: t('{{value}} of {{total}}', { value: missed, total: missed + caught }) }] : []),
+          ...learning.reports.map((r) => ({ label: t('{{type}} reports from other providers', { type: r.type }), value: String(r.count) })),
+        ]}
       />
       <InsightCard
         data={data}
@@ -289,7 +306,8 @@ function OperationsGroup() {
             {t('Tasks {{tasks}} · shared {{shares}} · contacts {{contacts}} · accounts with calendars {{calendarUsers}}, with contacts {{contactUsers}}', {
               tasks: groupware.tasks, shares: groupware.shares, contacts: groupware.contacts, calendarUsers: groupware.accounts_with_events, contactUsers: groupware.accounts_with_contacts,
             })}
-            <Bars first={groupware.first_day} series={14} days={groupware.contacts_added.map((d) => ({ day: d.day, a: d.count }))} />
+            <Bars first={groupware.first_day} series={14} days={perDay(groupware.contacts_added, groupware.calendar_changed)} />
+            {t('Per day: contacts added (blue), calendar changes (green)')}
           </>
         )}
       />

@@ -2416,5 +2416,10 @@
   "Webhooks {{hooks}} · push subscriptions {{push}} (expired {{expired}})": "Webhook'lar {{hooks}} · push abonelikleri {{push}} (süresi dolan {{expired}})",
   "Tasks {{tasks}} · shared {{shares}} · contacts {{contacts}} · accounts with calendars {{calendarUsers}}, with contacts {{contactUsers}}": "Görevler {{tasks}} · paylaşılan {{shares}} · kişiler {{contacts}} · takvimli hesaplar {{calendarUsers}}, kişili hesaplar {{contactUsers}}",
   "Failed runs in 7 days: {{value}}": "7 günde başarısız çalıştırmalar: {{value}}",
-  "Unauthenticated: {{value}}": "Kimliği doğrulanmamış: {{value}}"
+  "Unauthenticated: {{value}}": "Kimliği doğrulanmamış: {{value}}",
+  "Legitimate mail judged as spam": "Spam sayılan meşru posta",
+  "Spam judged as legitimate": "Meşru sayılan spam",
+  "Per day: spam (blue), not spam (green)": "Günlük: spam (mavi), spam değil (yeşil)",
+  "Per day: contacts added (blue), calendar changes (green)": "Günlük: eklenen kişiler (mavi), takvim değişiklikleri (yeşil)",
+  "{{value}} of {{total}}": "{{value}} / {{total}}"
 }

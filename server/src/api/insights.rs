@@ -142,6 +142,7 @@ pub async fn abuse(State(state): State<AppState>, session: Session) -> JsonResul
     .bind(first_day * DAY)
     .fetch_all(db)
     .await?;
+    let feedback: Vec<(i64, String, i64)> = sqlx::query_as("SELECT day, outcome, count FROM spam_feedback WHERE day >= ? ORDER BY day").bind(first_day).fetch_all(db).await?;
     let learners: i64 = sqlx::query_scalar("SELECT COUNT(DISTINCT account_id) FROM bayes_learned").fetch_one(db).await?;
     let reports: Rows2 = sqlx::query_as("SELECT feedback_type, COALESCE(SUM(incidents), 0) FROM feedback_reports WHERE received_at >= ? GROUP BY 1 ORDER BY 2 DESC")
         .bind(now() - 30 * DAY)
@@ -176,6 +177,7 @@ pub async fn abuse(State(state): State<AppState>, session: Session) -> JsonResul
             "first_day": first_day,
             "days": learned.into_iter().map(|(day, spam, ham)| json!({ "day": day, "spam": spam, "ham": ham })).collect::<Vec<_>>(),
             "learners": learners,
+            "feedback": feedback.into_iter().map(|(day, outcome, count)| json!({ "day": day, "outcome": outcome, "count": count })).collect::<Vec<_>>(),
             "reports": pairs(reports, "type"),
         },
         "attacked": {
@@ -336,6 +338,7 @@ pub async fn operations(State(state): State<AppState>, session: Session) -> Resu
     )
     .fetch_one(db)
     .await?;
+    let changed: Vec<(i64, i64)> = sqlx::query_as("SELECT changed_at / 86400 AS d, COUNT(*) FROM calendar_objects WHERE changed_at >= ? GROUP BY d ORDER BY d").bind(first_day * DAY).fetch_all(db).await?;
     let added: Vec<(i64, i64)> = sqlx::query_as("SELECT created_at / 86400 AS d, COUNT(*) FROM contacts WHERE created_at >= ? GROUP BY d ORDER BY d").bind(first_day * DAY).fetch_all(db).await?;
 
     Ok(Json(json!({
@@ -355,6 +358,7 @@ pub async fn operations(State(state): State<AppState>, session: Session) -> Resu
             "calendars": calendars, "events": events, "tasks": tasks, "shares": shares, "contacts": contacts, "address_books": books,
             "accounts_with_events": using.0, "accounts_with_contacts": using.1,
             "first_day": first_day,
+            "calendar_changed": changed.into_iter().map(|(day, count)| json!({ "day": day, "count": count })).collect::<Vec<_>>(),
             "contacts_added": added.into_iter().map(|(day, count)| json!({ "day": day, "count": count })).collect::<Vec<_>>(),
         },
     })))

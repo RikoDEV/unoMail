@@ -2416,5 +2416,10 @@
   "Webhooks {{hooks}} · push subscriptions {{push}} (expired {{expired}})": "Webhooks {{hooks}} · pushabonnementen {{push}} (verlopen {{expired}})",
   "Tasks {{tasks}} · shared {{shares}} · contacts {{contacts}} · accounts with calendars {{calendarUsers}}, with contacts {{contactUsers}}": "Taken {{tasks}} · gedeeld {{shares}} · contacten {{contacts}} · accounts met agenda’s {{calendarUsers}}, met contacten {{contactUsers}}",
   "Failed runs in 7 days: {{value}}": "Mislukte runs in 7 dagen: {{value}}",
-  "Unauthenticated: {{value}}": "Niet geauthenticeerd: {{value}}"
+  "Unauthenticated: {{value}}": "Niet geauthenticeerd: {{value}}",
+  "Legitimate mail judged as spam": "Legitieme e-mail beoordeeld als spam",
+  "Spam judged as legitimate": "Spam beoordeeld als legitiem",
+  "Per day: spam (blue), not spam (green)": "Per dag: spam (blauw), geen spam (groen)",
+  "Per day: contacts added (blue), calendar changes (green)": "Per dag: toegevoegde contacten (blauw), agendawijzigingen (groen)",
+  "{{value}} of {{total}}": "{{value}} van {{total}}"
 }

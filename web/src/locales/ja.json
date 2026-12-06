@@ -2368,5 +2368,10 @@
   "Webhooks {{hooks}} · push subscriptions {{push}} (expired {{expired}})": "Webhook {{hooks}} · プッシュ購読 {{push}}（期限切れ {{expired}}）",
   "Tasks {{tasks}} · shared {{shares}} · contacts {{contacts}} · accounts with calendars {{calendarUsers}}, with contacts {{contactUsers}}": "タスク {{tasks}} · 共有 {{shares}} · 連絡先 {{contacts}} · カレンダーを使うアカウント {{calendarUsers}}、連絡先を使うアカウント {{contactUsers}}",
   "Failed runs in 7 days: {{value}}": "7日間の失敗した実行: {{value}}",
-  "Unauthenticated: {{value}}": "未認証: {{value}}"
+  "Unauthenticated: {{value}}": "未認証: {{value}}",
+  "Legitimate mail judged as spam": "迷惑メールと判定された正常なメール",
+  "Spam judged as legitimate": "正常と判定された迷惑メール",
+  "Per day: spam (blue), not spam (green)": "1日あたり：スパム（青）、非スパム（緑）",
+  "Per day: contacts added (blue), calendar changes (green)": "1日あたり：追加された連絡先（青）、カレンダーの変更（緑）",
+  "{{value}} of {{total}}": "{{total}}件中{{value}}件"
 }

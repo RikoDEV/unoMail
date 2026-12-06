@@ -136,6 +136,8 @@ static TRAINING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// Tells whether this was news; a decision repeated counts for nothing.
 pub async fn learn(db: &SqlitePool, account_id: i64, raw: &[u8], spam: bool) -> sqlx::Result<bool> {
     let Some((fingerprint, tokens)) = tokenize(raw) else { return Ok(false) };
+    // What the filter thinks before it learns from this decision: a fresh decision that differs is a mistake of the filter.
+    let judged = score(db, account_id, raw).await.ok().flatten().map(|score| score >= SPAM_CUTOFF);
     let _turn = TRAINING.lock().await;
     let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
     let previous: Option<i64> = sqlx::query_scalar("SELECT spam FROM bayes_learned WHERE account_id = ? AND fingerprint = ?")
@@ -163,6 +165,21 @@ pub async fn learn(db: &SqlitePool, account_id: i64, raw: &[u8], spam: bool) -> 
         .await?;
     }
     sqlx::query("DELETE FROM bayes_tokens WHERE account_id = ? AND spam = 0 AND ham = 0").bind(account_id).execute(&mut *tx).await?;
+    if previous.is_none()
+        && let Some(judged) = judged
+    {
+        let outcome = match (spam, judged) {
+            (true, true) => "caught",
+            (true, false) => "missed",
+            (false, false) => "cleared",
+            (false, true) => "wrong",
+        };
+        sqlx::query("INSERT INTO spam_feedback (day, outcome, count) VALUES (?, ?, 1) ON CONFLICT (day, outcome) DO UPDATE SET count = count + 1")
+            .bind(now().div_euclid(86_400))
+            .bind(outcome)
+            .execute(&mut *tx)
+            .await?;
+    }
     sqlx::query("INSERT INTO bayes_learned (account_id, fingerprint, spam, learned_at) VALUES (?, ?, ?, ?) ON CONFLICT (account_id, fingerprint) DO UPDATE SET spam = excluded.spam, learned_at = excluded.learned_at")
         .bind(account_id)
         .bind(&fingerprint)
@@ -495,5 +512,32 @@ mod tests {
         assert_eq!(counts(&db, account).await.unwrap(), (0, 0));
         let left: i64 = sqlx::query_scalar("SELECT count(*) FROM bayes_tokens").fetch_one(&db).await.unwrap();
         assert_eq!(left, 0);
+    }
+
+    #[tokio::test]
+    async fn records_where_the_filter_and_the_users_disagree() {
+        let db = db().await;
+        let account = 7;
+        let spam = |i: usize| mail("Prize Desk <winner@lottery.example>", &format!("You won {i} million"), &format!("Claim your prize now at https://claim.lottery.example/{i} urgent winner transfer fee {i}"));
+        let ham = |i: usize| mail("Anna <anna@example.net>", &format!("Minutes of meeting {i}"), &format!("Hi, attached are the notes from our project meeting number {i}. Let us discuss the schedule tomorrow."));
+        let outcomes = |db: SqlitePool| async move { sqlx::query_as::<_, (String, i64)>("SELECT outcome, SUM(count) FROM spam_feedback GROUP BY outcome ORDER BY outcome").fetch_all(&db).await.unwrap() };
+
+        // Before the filter has learned enough it has no opinion, so nothing is recorded.
+        for i in 0..MIN_LEARNED as usize {
+            learn(&db, account, &spam(i), true).await.unwrap();
+            learn(&db, account, &ham(i), false).await.unwrap();
+        }
+        assert!(outcomes(db.clone()).await.is_empty() || outcomes(db.clone()).await.iter().all(|(_, n)| *n <= MIN_LEARNED));
+        sqlx::query("DELETE FROM spam_feedback").execute(&db).await.unwrap();
+
+        learn(&db, account, &spam(100), true).await.unwrap(); // judged spam, is spam
+        learn(&db, account, &ham(100), false).await.unwrap(); // judged ham, is ham
+        learn(&db, account, &ham(100), true).await.unwrap(); // a changed mind is not a new decision
+        // A message that looks like spam but the user says is fine, and the other way round.
+        let odd_spam = mail("Anna <anna@example.net>", "Minutes of meeting 500", "Hi, attached are the notes from our project meeting number 500. Let us discuss the schedule tomorrow.");
+        let odd_ham = mail("Prize Desk <winner@lottery.example>", "You won 500 million", "Claim your prize now at https://claim.lottery.example/500 urgent winner transfer fee 500");
+        learn(&db, account, &odd_spam, true).await.unwrap();
+        learn(&db, account, &odd_ham, false).await.unwrap();
+        assert_eq!(outcomes(db).await, [("caught".to_owned(), 1), ("cleared".to_owned(), 1), ("missed".to_owned(), 1), ("wrong".to_owned(), 1)]);
     }
 }

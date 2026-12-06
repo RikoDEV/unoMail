@@ -2416,5 +2416,10 @@
   "Webhooks {{hooks}} · push subscriptions {{push}} (expired {{expired}})": "Webhooks {{hooks}} · Push-Abonnements {{push}} (abgelaufen {{expired}})",
   "Tasks {{tasks}} · shared {{shares}} · contacts {{contacts}} · accounts with calendars {{calendarUsers}}, with contacts {{contactUsers}}": "Aufgaben {{tasks}} · geteilt {{shares}} · Kontakte {{contacts}} · Konten mit Kalendern {{calendarUsers}}, mit Kontakten {{contactUsers}}",
   "Failed runs in 7 days: {{value}}": "Fehlgeschlagene Läufe in 7 Tagen: {{value}}",
-  "Unauthenticated: {{value}}": "Nicht authentifiziert: {{value}}"
+  "Unauthenticated: {{value}}": "Nicht authentifiziert: {{value}}",
+  "Legitimate mail judged as spam": "Legitime Mail als Spam eingestuft",
+  "Spam judged as legitimate": "Spam als legitim eingestuft",
+  "Per day: spam (blue), not spam (green)": "Pro Tag: Spam (blau), kein Spam (grün)",
+  "Per day: contacts added (blue), calendar changes (green)": "Pro Tag: neue Kontakte (blau), Kalenderänderungen (grün)",
+  "{{value}} of {{total}}": "{{value}} von {{total}}"
 }

@@ -2512,5 +2512,10 @@
   "Webhooks {{hooks}} · push subscriptions {{push}} (expired {{expired}})": "Webhooky {{hooks}} · odbery push {{push}} (vypršalo {{expired}})",
   "Tasks {{tasks}} · shared {{shares}} · contacts {{contacts}} · accounts with calendars {{calendarUsers}}, with contacts {{contactUsers}}": "Úlohy {{tasks}} · zdieľané {{shares}} · kontakty {{contacts}} · účty s kalendármi {{calendarUsers}}, s kontaktmi {{contactUsers}}",
   "Failed runs in 7 days: {{value}}": "Neúspešné spustenia za 7 dní: {{value}}",
-  "Unauthenticated: {{value}}": "Neoverené: {{value}}"
+  "Unauthenticated: {{value}}": "Neoverené: {{value}}",
+  "Legitimate mail judged as spam": "Legitímna pošta posúdená ako spam",
+  "Spam judged as legitimate": "Spam posúdený ako legitímny",
+  "Per day: spam (blue), not spam (green)": "Za deň: spam (modro), nie je spam (zeleno)",
+  "Per day: contacts added (blue), calendar changes (green)": "Za deň: pridané kontakty (modro), zmeny kalendára (zeleno)",
+  "{{value}} of {{total}}": "{{value}} z {{total}}"
 }

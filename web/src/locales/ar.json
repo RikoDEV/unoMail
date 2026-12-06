@@ -2608,5 +2608,10 @@
   "Webhooks {{hooks}} · push subscriptions {{push}} (expired {{expired}})": "خطافات الويب {{hooks}} · اشتراكات الدفع {{push}} (المنتهية {{expired}})",
   "Tasks {{tasks}} · shared {{shares}} · contacts {{contacts}} · accounts with calendars {{calendarUsers}}, with contacts {{contactUsers}}": "المهام {{tasks}} · المشاركة {{shares}} · جهات الاتصال {{contacts}} · حسابات بتقويم {{calendarUsers}}، وبجهات اتصال {{contactUsers}}",
   "Failed runs in 7 days: {{value}}": "عمليات التشغيل الفاشلة في 7 أيام: {{value}}",
-  "Unauthenticated: {{value}}": "غير موثَّقة: {{value}}"
+  "Unauthenticated: {{value}}": "غير موثَّقة: {{value}}",
+  "Legitimate mail judged as spam": "بريد مشروع حُكم عليه بأنه مزعج",
+  "Spam judged as legitimate": "بريد مزعج حُكم عليه بأنه مشروع",
+  "Per day: spam (blue), not spam (green)": "يوميًا: مزعج (أزرق)، غير مزعج (أخضر)",
+  "Per day: contacts added (blue), calendar changes (green)": "يوميًا: جهات اتصال مضافة (أزرق)، تغييرات التقويم (أخضر)",
+  "{{value}} of {{total}}": "{{value}} من {{total}}"
 }

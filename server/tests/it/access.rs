@@ -374,6 +374,12 @@ async fn dashboard_insights_summarise_what_the_server_records() {
     }
     unomail::db::audit(db, "bob@example.org", "login.success", "web", "192.0.2.8", "").await;
 
+    for (outcome, count) in [("caught", 6), ("missed", 1), ("cleared", 9), ("wrong", 2)] {
+        sqlx::query("INSERT INTO spam_feedback (day, outcome, count) VALUES (?, ?, ?)").bind(day).bind(outcome).bind(count).execute(db).await.unwrap();
+    }
+    sqlx::query("INSERT INTO calendars (account_id, slug, name, created_at) SELECT id, 'work', 'Work', 0 FROM accounts WHERE email = 'bob@example.org'").execute(db).await.unwrap();
+    sqlx::query("INSERT INTO calendar_objects (calendar_id, name, uid, etag, data, component, modified, changed_at) SELECT id, 'one.ics', 'one', 'e', '', 'VEVENT', 1, ? FROM calendars").bind(now).execute(db).await.unwrap();
+
     let health = admin.get("/api/dashboard/mail-health").await.body;
     assert_eq!((&health["auth"]["total"], &health["auth"]["aligned"], &health["auth"]["rejected"]), (&json!(10), &json!(8), &json!(2)), "{health}");
     assert_eq!(health["auth"]["failing"][0]["domain"], "bad.example");
@@ -381,6 +387,8 @@ async fn dashboard_insights_summarise_what_the_server_records() {
     assert_eq!((&health["latency"]["samples"], &health["latency"]["median"], &health["latency"]["p95"]), (&json!(3), &json!(10), &json!(100)));
 
     let abuse = admin.get("/api/dashboard/abuse").await.body;
+    let feedback: Vec<(&str, i64)> = abuse["learning"]["feedback"].as_array().unwrap().iter().map(|f| (f["outcome"].as_str().unwrap(), f["count"].as_i64().unwrap())).collect();
+    assert_eq!(feedback, [("caught", 6), ("cleared", 9), ("missed", 1), ("wrong", 2)], "{abuse}");
     assert_eq!(abuse["attacked"]["accounts"][0], json!({ "email": "bob@example.org", "failures": 3, "addresses": 1 }), "{abuse}");
 
     let users = admin.get("/api/dashboard/users").await.body;
@@ -392,4 +400,5 @@ async fn dashboard_insights_summarise_what_the_server_records() {
     let operations = admin.get("/api/dashboard/operations").await.body;
     assert_eq!(operations["dkim"]["domains"], 1, "{operations}");
     assert!(operations["backup"]["last"].is_null());
+    assert_eq!(operations["groupware"]["calendar_changed"][0]["count"], 1, "{operations}");
 }

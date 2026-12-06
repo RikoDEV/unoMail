@@ -2368,5 +2368,10 @@
   "Webhooks {{hooks}} · push subscriptions {{push}} (expired {{expired}})": "웹훅 {{hooks}} · 푸시 구독 {{push}} (만료 {{expired}})",
   "Tasks {{tasks}} · shared {{shares}} · contacts {{contacts}} · accounts with calendars {{calendarUsers}}, with contacts {{contactUsers}}": "작업 {{tasks}} · 공유 {{shares}} · 연락처 {{contacts}} · 캘린더 사용 계정 {{calendarUsers}}, 연락처 사용 계정 {{contactUsers}}",
   "Failed runs in 7 days: {{value}}": "7일간 실패한 실행: {{value}}",
-  "Unauthenticated: {{value}}": "인증 안 됨: {{value}}"
+  "Unauthenticated: {{value}}": "인증 안 됨: {{value}}",
+  "Legitimate mail judged as spam": "스팸으로 판정된 정상 메일",
+  "Spam judged as legitimate": "정상으로 판정된 스팸",
+  "Per day: spam (blue), not spam (green)": "일별: 스팸(파랑), 스팸 아님(초록)",
+  "Per day: contacts added (blue), calendar changes (green)": "일별: 추가된 연락처(파랑), 캘린더 변경(초록)",
+  "{{value}} of {{total}}": "{{total}}건 중 {{value}}건"
 }

@@ -314,9 +314,9 @@ pub async fn put_object(db: &SqlitePool, calendar: &Calendar, name: &str, data: 
     }
     let token: i64 = sqlx::query_scalar("UPDATE calendars SET sync_token = sync_token + 1 WHERE id = ? RETURNING sync_token").bind(calendar.id).fetch_one(&mut *tx).await?;
     sqlx::query(
-        "INSERT INTO calendar_objects (calendar_id, name, uid, etag, data, component, summary, first_start, last_end, modified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        "INSERT INTO calendar_objects (calendar_id, name, uid, etag, data, component, summary, first_start, last_end, modified, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(calendar_id, name) DO UPDATE SET uid = excluded.uid, etag = excluded.etag, data = excluded.data, component = excluded.component,
-             summary = excluded.summary, first_start = excluded.first_start, last_end = excluded.last_end, modified = excluded.modified",
+             summary = excluded.summary, first_start = excluded.first_start, last_end = excluded.last_end, modified = excluded.modified, changed_at = excluded.changed_at",
     )
     .bind(calendar.id)
     .bind(name)
@@ -328,6 +328,7 @@ pub async fn put_object(db: &SqlitePool, calendar: &Calendar, name: &str, data: 
     .bind(info.first_start)
     .bind(info.last_end)
     .bind(token)
+    .bind(crate::util::now())
     .execute(&mut *tx)
     .await?;
     sqlx::query("DELETE FROM calendar_tombstones WHERE calendar_id = ? AND name = ?").bind(calendar.id).bind(name).execute(&mut *tx).await?;
