@@ -89,6 +89,7 @@ const CHECKBOX_SX = { p: 0.5 } as const;
 const ATTACH_ICON_SX = { fontSize: 16, color: 'text.secondary', flexShrink: 0 } as const;
 const PRIMARY_SX = { color: 'text.primary' } as const;
 const SECONDARY_SX = { color: 'text.secondary' } as const;
+const READ_PREVIEW_SX = { color: 'text.secondary', opacity: 0.75 } as const;
 
 function EmailRowView({ email, index, accountId, density, narrow, showRecipients, chosen, highlighted, first, last, labelColors, roles, handlers }: EmailRowProps) {
   const unread = !email.keywords.$seen;
@@ -97,6 +98,8 @@ function EmailRowView({ email, index, accountId, density, narrow, showRecipients
   const people = showRecipients ? (email.to ?? []) : (email.from ?? []);
   const names = people.map((a) => a.name || a.email).join(', ') || '(unknown)';
   const weight = unread ? 700 : 400;
+  // Read conversations are also dimmer, so they stand out from unread ones by more than the background.
+  const tone = unread ? PRIMARY_SX : SECONDARY_SX;
   const subject = email.subject || t('(no subject)');
   const chips = labelsOf(email).map((name) => {
     const color = labelColors[name] ?? '';
@@ -132,8 +135,8 @@ function EmailRowView({ email, index, accountId, density, narrow, showRecipients
   );
   const subjectAndPreview = (
     <>
-      <Box component="span" sx={{ fontWeight: weight, ...PRIMARY_SX }}>{subject}</Box>
-      <Box component="span" sx={SECONDARY_SX}>{email.preview ? ` – ${email.preview}` : ''}</Box>
+      <Box component="span" sx={{ fontWeight: weight, ...tone }}>{subject}</Box>
+      <Box component="span" sx={unread ? SECONDARY_SX : READ_PREVIEW_SX}>{email.preview ? ` – ${email.preview}` : ''}</Box>
     </>
   );
   return (
@@ -158,7 +161,7 @@ function EmailRowView({ email, index, accountId, density, narrow, showRecipients
           <Box sx={{ pt: 0.25 }}><ListAvatar accountId={accountId} email={email} people={people} size={36} /></Box>
           <Box sx={{ flex: 1, minWidth: 0, ml: 1 }}>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline' }}>
-              <Typography noWrap sx={{ flex: 1, fontWeight: weight }}>{names}</Typography>
+              <Typography noWrap sx={{ flex: 1, fontWeight: weight, ...tone }}>{names}</Typography>
               {email.hasAttachment && listedAttachments(email).length === 0 && <AttachFile className="row-date" sx={ATTACH_ICON_SX} />}
               <Typography className="row-date" variant="caption" color={unread ? 'primary' : 'text.secondary'} sx={{ whiteSpace: 'nowrap', fontWeight: weight }}>
                 {listDate(email.receivedAt)}
@@ -166,7 +169,7 @@ function EmailRowView({ email, index, accountId, density, narrow, showRecipients
             </Stack>
             {narrow ? (
               <>
-                <Typography noWrap variant="body2" sx={{ fontWeight: weight }}>{subject}</Typography>
+                <Typography noWrap variant="body2" sx={{ fontWeight: weight, ...tone }}>{subject}</Typography>
                 <Typography noWrap variant="body2" color="text.secondary">{email.preview}</Typography>
               </>
             ) : (
@@ -181,7 +184,7 @@ function EmailRowView({ email, index, accountId, density, narrow, showRecipients
         <>
           {controls}
           <ListAvatar accountId={accountId} email={email} people={people} size={24} />
-          <Typography noWrap sx={{ width: narrow ? 96 : { xs: 110, sm: 180 }, flexShrink: 0, fontWeight: weight, ml: 0.75 }}>{names}</Typography>
+          <Typography noWrap sx={{ width: narrow ? 96 : { xs: 110, sm: 180 }, flexShrink: 0, fontWeight: weight, ml: 0.75, ...tone }}>{names}</Typography>
           <Stack direction="row" sx={{ alignItems: 'center', gap: 0.75, flex: 1, minWidth: 0 }}>
             {!narrow && chips}
             <Typography noWrap variant="body2" sx={{ minWidth: 0 }}>{subjectAndPreview}</Typography>

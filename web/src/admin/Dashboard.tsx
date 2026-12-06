@@ -1,4 +1,4 @@
-import { Alert, Box, Card, CardContent, Chip, Stack, TableBody, TableCell, TableHead, TableRow, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Alert, Box, Card, CardContent, Chip, Skeleton, Stack, TableBody, TableCell, TableHead, TableRow, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
 import { formatBytes, get } from '../lib/api';
 import { formatTime } from '../lib/api';
@@ -89,7 +89,9 @@ function ActivityTables({ flow, activity }: { flow: DashboardData['last_24h']; a
           <Typography variant="h6" sx={{ mb: 1 }}>
             {t('Remote IPs')}
           </Typography>
-          {!activity ? null : activity.remote_ips.length === 0 ? (
+          {!activity ? (
+            <SkeletonTable label={t('Remote IPs')} heads={[t('Address'), t('Connections'), t('Last seen')]} widths={[170, 40, 140]} aligns={['left', 'right', 'left']} />
+          ) : activity.remote_ips.length === 0 ? (
             <Typography sx={{ color: 'text.secondary' }}>{t('Nobody has connected since the server started.')}</Typography>
           ) : (
             <ScrollTable size="small" aria-label={t('Remote IPs')}>
@@ -118,7 +120,9 @@ function ActivityTables({ flow, activity }: { flow: DashboardData['last_24h']; a
           <Typography variant="h6" sx={{ mb: 1 }}>
             {t('Last messages')}
           </Typography>
-          {!activity ? null : activity.replies.length === 0 ? (
+          {!activity ? (
+            <SkeletonTable label={t('Last messages')} heads={compact ? [t('Time'), t('Status'), t('Sent to')] : [t('Time'), t('Status'), t('Message'), t('Sent to')]} widths={compact ? [70, 40, 150] : [70, 40, 160, 150]} />
+          ) : activity.replies.length === 0 ? (
             <Typography sx={{ color: 'text.secondary' }}>{t('No SMTP conversation has taken place yet.')}</Typography>
           ) : (
             <ScrollTable size="small" aria-label={t('Last messages')}>
@@ -154,6 +158,30 @@ function ActivityTables({ flow, activity }: { flow: DashboardData['last_24h']; a
         </Box>
       </Box>
     </Box>
+  );
+}
+
+/** Placeholder rows while a table's data is on its way, laid out like the real ones. */
+function SkeletonTable({ label, heads, widths, aligns }: { label: string; heads: string[]; widths: number[]; aligns?: ('left' | 'right')[] }) {
+  return (
+    <ScrollTable size="small" aria-label={label} aria-busy="true">
+      <TableHead>
+        <TableRow>
+          {heads.map((head, i) => <TableCell key={head} align={aligns?.[i]}>{head}</TableCell>)}
+        </TableRow>
+      </TableHead>
+      <TableBody>
+        {Array.from({ length: 6 }, (_, row) => (
+          <TableRow key={row}>
+            {widths.map((width, i) => (
+              <TableCell key={i} align={aligns?.[i]}>
+                <Skeleton variant="text" width={width} sx={{ maxWidth: '100%', ml: aligns?.[i] === 'right' ? 'auto' : 0 }} />
+              </TableCell>
+            ))}
+          </TableRow>
+        ))}
+      </TableBody>
+    </ScrollTable>
   );
 }
 
