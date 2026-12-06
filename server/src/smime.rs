@@ -566,10 +566,14 @@ pub async fn import_p12_isolated(data: Vec<u8>, password: String) -> Result<Impo
     static IMPORTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
     if data.len() > 64 * 1024 || password.len() > 256 { return Err("certificate or password is too large".into()); }
     let permit = IMPORTS.try_acquire().map_err(|_| "another certificate import is in progress")?;
-    let mut executable = std::env::current_exe().map_err(|_| "cannot locate certificate parser")?;
-    // Cargo integration tests live in target/<profile>/deps, next to built binaries.
-    if cfg!(debug_assertions) && executable.parent().is_some_and(|p| p.ends_with("deps")) { executable.pop(); }
-    executable.set_file_name(format!("unomail-p12{}", std::env::consts::EXE_SUFFIX));
+    let current = std::env::current_exe().map_err(|_| "cannot locate certificate parser")?;
+    let name = format!("unomail-p12{}", std::env::consts::EXE_SUFFIX);
+    // Next to the server; Cargo integration tests live in target/<profile>/deps, one level below.
+    let executable = current.parent()
+        .into_iter().flat_map(|dir| [Some(dir), dir.parent()]).flatten()
+        .map(|dir| dir.join(&name))
+        .find(|candidate| candidate.is_file())
+        .ok_or("certificate parser is missing")?;
     // Keep the permit and process alive in this task even if the HTTP request is cancelled.
     tokio::spawn(async move {
         let _permit = permit;
