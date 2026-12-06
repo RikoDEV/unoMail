@@ -2421,5 +2421,6 @@
   "Spam judged as legitimate": "Spam beoordeeld als legitiem",
   "Per day: spam (blue), not spam (green)": "Per dag: spam (blauw), geen spam (groen)",
   "Per day: contacts added (blue), calendar changes (green)": "Per dag: toegevoegde contacten (blauw), agendawijzigingen (groen)",
-  "{{value}} of {{total}}": "{{value}} van {{total}}"
+  "{{value}} of {{total}}": "{{value}} van {{total}}",
+  "Review in Mailboxes": "Bekijk bij Mailboxen"
 }

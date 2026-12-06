@@ -2517,5 +2517,6 @@
   "Spam judged as legitimate": "Спам, визнаний потрібною поштою",
   "Per day: spam (blue), not spam (green)": "На день: спам (синій), не спам (зелений)",
   "Per day: contacts added (blue), calendar changes (green)": "На день: додані контакти (синій), зміни календаря (зелений)",
-  "{{value}} of {{total}}": "{{value}} з {{total}}"
+  "{{value}} of {{total}}": "{{value}} з {{total}}",
+  "Review in Mailboxes": "Переглянути в розділі «Поштові скриньки»"
 }

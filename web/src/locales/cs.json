@@ -2517,5 +2517,6 @@
   "Spam judged as legitimate": "Spam posouzený jako legitimní",
   "Per day: spam (blue), not spam (green)": "Za den: spam (modře), není spam (zeleně)",
   "Per day: contacts added (blue), calendar changes (green)": "Za den: přidané kontakty (modře), změny kalendáře (zeleně)",
-  "{{value}} of {{total}}": "{{value}} z {{total}}"
+  "{{value}} of {{total}}": "{{value}} z {{total}}",
+  "Review in Mailboxes": "Zkontrolovat ve Schránkách"
 }

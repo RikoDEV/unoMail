@@ -2373,5 +2373,6 @@
   "Spam judged as legitimate": "被判为正常邮件的垃圾邮件",
   "Per day: spam (blue), not spam (green)": "每日：垃圾邮件（蓝色），非垃圾邮件（绿色）",
   "Per day: contacts added (blue), calendar changes (green)": "每日：新增联系人（蓝色），日历变更（绿色）",
-  "{{value}} of {{total}}": "{{total}}封中有{{value}}封"
+  "{{value}} of {{total}}": "{{total}}封中有{{value}}封",
+  "Review in Mailboxes": "在邮箱中查看"
 }

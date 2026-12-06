@@ -69,6 +69,7 @@ pub async fn dashboard(State(state): State<AppState>, session: Session) -> JsonR
     let disk_bytes = tokio::task::spawn_blocking(move || disk_usage(&data_dir)).await.unwrap_or(0);
     let cert = state.tls.info();
     let m = &state.metrics;
+    let blocked: Vec<(String, Option<String>)> = sqlx::query_as("SELECT email, outbound_blocked_reason FROM accounts WHERE outbound_blocked = 1 ORDER BY email LIMIT 10").fetch_all(&state.db).await?;
     Ok(Json(json!({
         "hostname": state.cfg.hostname,
         "uptime_seconds": now() - state.started_at,
@@ -78,6 +79,7 @@ pub async fn dashboard(State(state): State<AppState>, session: Session) -> JsonR
         "queue_size": count(&state, "SELECT COUNT(*) FROM queue").await?,
         "queue_deferred": count(&state, "SELECT COUNT(*) FROM queue WHERE attempts > 0").await?,
         "blocked_accounts": count(&state, "SELECT COUNT(*) FROM accounts WHERE outbound_blocked = 1").await?,
+        "blocked": blocked.into_iter().map(|(email, reason)| json!({ "email": email, "reason": reason })).collect::<Vec<_>>(),
         "mail_bytes": count(&state, "SELECT COALESCE(SUM(used_bytes), 0) FROM accounts").await?,
         "disk_bytes": disk_bytes,
         "active_connections": m.active_connections.load(Ordering::Relaxed),

@@ -2421,5 +2421,6 @@
   "Spam judged as legitimate": "Skräppost bedömd som legitim",
   "Per day: spam (blue), not spam (green)": "Per dag: skräppost (blått), inte skräppost (grönt)",
   "Per day: contacts added (blue), calendar changes (green)": "Per dag: tillagda kontakter (blått), kalenderändringar (grönt)",
-  "{{value}} of {{total}}": "{{value}} av {{total}}"
+  "{{value}} of {{total}}": "{{value}} av {{total}}",
+  "Review in Mailboxes": "Granska i Brevlådor"
 }

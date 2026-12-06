@@ -2517,5 +2517,6 @@
   "Spam judged as legitimate": "Spam uznany za poprawną pocztę",
   "Per day: spam (blue), not spam (green)": "Dziennie: spam (niebieski), nie-spam (zielony)",
   "Per day: contacts added (blue), calendar changes (green)": "Dziennie: dodane kontakty (niebieski), zmiany w kalendarzu (zielony)",
-  "{{value}} of {{total}}": "{{value}} z {{total}}"
+  "{{value}} of {{total}}": "{{value}} z {{total}}",
+  "Review in Mailboxes": "Sprawdź w Skrzynkach"
 }

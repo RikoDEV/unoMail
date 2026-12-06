@@ -1,5 +1,6 @@
-import { Alert, Box, Card, CardContent, Chip, Skeleton, Stack, TableBody, TableCell, TableHead, TableRow, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Alert, Box, Card, CardContent, Chip, Link, Skeleton, Stack, TableBody, TableCell, TableHead, TableRow, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import { formatBytes, get } from '../lib/api';
 import { formatTime } from '../lib/api';
 import { PageHeader, rowWithDetail, StatusChip, useCompactTable, useLoad, ScrollTable } from './common';
@@ -19,6 +20,7 @@ interface DashboardData {
   queue_size: number;
   queue_deferred: number;
   blocked_accounts: number;
+  blocked: { email: string; reason: string | null }[];
   mail_bytes: number;
   disk_bytes: number;
   active_connections: number;
@@ -325,6 +327,15 @@ export function DashboardPage() {
       {data.blocked_accounts > 0 && (
         <Alert severity="error" sx={{ mb: 2 }}>
           {t('{{count}} accounts are blocked from sending because of suspicious outbound activity.', { count: data.blocked_accounts })}
+          <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
+            {data.blocked.map((account) => (
+              <li key={account.email}>
+                <strong>{account.email}</strong>
+                {account.reason ? ` – ${account.reason}` : ''}
+              </li>
+            ))}
+          </Box>
+          <Link component={RouterLink} to="/admin/mailboxes" sx={{ display: 'inline-block', mt: 0.5 }}>{t('Review in Mailboxes')}</Link>
         </Alert>
       )}
       <Box sx={{ display: 'grid', gap: { xs: 1, sm: 2 }, mb: 3, gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(auto-fill, minmax(170px, 1fr))' } }}>

@@ -2469,5 +2469,6 @@
   "Spam judged as legitimate": "Spam considerat legitim",
   "Per day: spam (blue), not spam (green)": "Pe zi: spam (albastru), nu e spam (verde)",
   "Per day: contacts added (blue), calendar changes (green)": "Pe zi: contacte adăugate (albastru), modificări ale calendarului (verde)",
-  "{{value}} of {{total}}": "{{value}} din {{total}}"
+  "{{value}} of {{total}}": "{{value}} din {{total}}",
+  "Review in Mailboxes": "Verifică în Căsuțe poștale"
 }
