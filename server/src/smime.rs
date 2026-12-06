@@ -573,9 +573,9 @@ pub async fn import_p12_isolated(data: Vec<u8>, password: String) -> Result<Impo
     // Keep the permit and process alive in this task even if the HTTP request is cancelled.
     tokio::spawn(async move {
         let _permit = permit;
-        let mut child = tokio::process::Command::new(executable)
+        let mut child = tokio::process::Command::new(&executable)
             .env_clear().stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null()).kill_on_drop(true).spawn().map_err(|_| "cannot start certificate parser".to_owned())?;
+            .stderr(std::process::Stdio::null()).kill_on_drop(true).spawn().map_err(|e| { tracing::warn!(error = %e, parser = %executable.display(), "cannot start the certificate parser"); format!("cannot start certificate parser: {e}") })?;
         let request = serde_json::to_vec(&(STANDARD.encode(data), password)).map_err(|_| "cannot encode certificate".to_owned())?;
         let exchange = async {
             let mut input = child.stdin.take().ok_or("cannot open parser input")?;
