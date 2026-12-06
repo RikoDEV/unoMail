@@ -560,20 +560,23 @@ pub struct Identity {
 /// A certificate, its PKCS #8 private key and the other certificates of its chain (DER).
 pub type Imported = (Vec<u8>, Vec<u8>, Vec<Vec<u8>>);
 
+/// Where the certificate parser is, when it is not next to the running executable: Cargo tells
+/// the integration tests (`CARGO_BIN_EXE_*`), which run from another directory.
+pub static HELPER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
 /// A real process boundary: timing out a blocking thread cannot stop its KDF.
 pub async fn import_p12_isolated(data: Vec<u8>, password: String) -> Result<Imported, String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     static IMPORTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
     if data.len() > 64 * 1024 || password.len() > 256 { return Err("certificate or password is too large".into()); }
     let permit = IMPORTS.try_acquire().map_err(|_| "another certificate import is in progress")?;
-    let current = std::env::current_exe().map_err(|_| "cannot locate certificate parser")?;
-    let name = format!("unomail-p12{}", std::env::consts::EXE_SUFFIX);
-    // Next to the server; Cargo integration tests live in target/<profile>/deps, one level below.
-    let executable = current.parent()
-        .into_iter().flat_map(|dir| [Some(dir), dir.parent()]).flatten()
-        .map(|dir| dir.join(&name))
-        .find(|candidate| candidate.is_file())
-        .ok_or("certificate parser is missing")?;
+    let executable = match HELPER.get() {
+        Some(path) => path.clone(),
+        None => {
+            let current = std::env::current_exe().map_err(|_| "cannot locate certificate parser")?;
+            current.with_file_name(format!("unomail-p12{}", std::env::consts::EXE_SUFFIX))
+        }
+    };
     // Keep the permit and process alive in this task even if the HTTP request is cancelled.
     tokio::spawn(async move {
         let _permit = permit;
