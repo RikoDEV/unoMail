@@ -262,7 +262,7 @@ test.describe('previews and capacity', () => {
     // Once loaded no card is still a placeholder, and the figures come from this server's own accounts.
     await expect(insights.locator('[aria-busy="true"]')).toHaveCount(0);
     await expect(insights.getByText('Largest mailboxes')).toBeVisible();
-    await expect(insights.getByText(ADMIN.email)).toBeVisible();
+    await expect(insights.getByText(ADMIN.email).first()).toBeVisible();
     await expect(insights.getByText('Domains without a DKIM key')).toBeVisible();
   });
 });

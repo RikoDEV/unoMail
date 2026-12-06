@@ -91,7 +91,7 @@ fn is_common(core: &str) -> bool {
 
 /// One character, or a short group of them, repeated all the way (`aaaaaaaa`, `abcabcabc`).
 fn is_repetition(core: &[char]) -> bool {
-    (1..=core.len() / 2).any(|unit| core.len() % unit == 0 && core.chunks(unit).all(|chunk| chunk == &core[..unit]))
+    (1..=core.len() / 2).any(|unit| core.len().is_multiple_of(unit) && core.chunks(unit).all(|chunk| chunk == &core[..unit]))
 }
 
 /// Every character one step from the one before it (`12345678`, `abcdefgh`, `87654321`).
