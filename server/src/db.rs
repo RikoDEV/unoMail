@@ -121,12 +121,14 @@ pub struct DeliveryEvent<'a> {
     pub remote: &'a str,
     pub message_id: &'a str,
     pub size: i64,
+    /// Seconds spent in the queue before a delivery to a remote server.
+    pub delay: Option<i64>,
 }
 
 pub async fn log_delivery(db: &SqlitePool, ev: DeliveryEvent<'_>) {
     let res = sqlx::query(
-        "INSERT INTO delivery_log (ts, direction, sender, recipient, status, detail, remote, message_id, size)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO delivery_log (ts, direction, sender, recipient, status, detail, remote, message_id, size, delay)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(now())
     .bind(ev.direction.as_str())
@@ -137,6 +139,7 @@ pub async fn log_delivery(db: &SqlitePool, ev: DeliveryEvent<'_>) {
     .bind(ev.remote)
     .bind(crate::util::sanitize_line(ev.message_id))
     .bind(ev.size)
+    .bind(ev.delay)
     .execute(db)
     .await;
     crate::dailystats::record_delivery(db, ev.direction.as_str(), ev.status).await;

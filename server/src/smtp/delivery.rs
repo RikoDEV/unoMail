@@ -251,6 +251,7 @@ pub async fn deliver_local(app: &App, d: LocalDelivery<'_>) -> Result<(), StoreE
                 remote: d.remote,
                 message_id: &crate::store::parse_metadata(d.raw).message_id,
                 size: d.raw.len() as i64,
+                delay: None,
             },
         )
         .await;
@@ -456,6 +457,7 @@ pub async fn deliver_local(app: &App, d: LocalDelivery<'_>) -> Result<(), StoreE
             remote: d.remote,
             message_id: &crate::store::parse_metadata(d.raw).message_id,
             size: message.len() as i64,
+            delay: None,
         },
     )
     .await;

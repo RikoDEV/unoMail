@@ -138,6 +138,7 @@ async fn attempt(app: &App, entry: Entry) {
     let event = |status: &'static str, detail: &str| {
         let detail = detail.to_owned();
         let (sender, recipient, size) = (entry.sender.clone(), entry.recipient.clone(), entry.size);
+        let delay = (status == "delivered").then(|| (now() - entry.created_at).max(0));
         async move {
             log_delivery(
                 &app.db,
@@ -150,6 +151,7 @@ async fn attempt(app: &App, entry: Entry) {
                     remote: "",
                     message_id: "",
                     size,
+                    delay,
                 },
             )
             .await;

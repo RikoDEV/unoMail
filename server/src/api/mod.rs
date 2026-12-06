@@ -27,6 +27,7 @@ pub mod accounts;
 pub mod admin;
 pub mod aliases;
 pub mod auth;
+pub mod insights;
 pub mod domains;
 pub mod extend;
 pub mod mailboxes;
@@ -473,6 +474,10 @@ pub fn router(state: AppState) -> Router {
         .route("/dashboard/activity", get(access::activity))
         .route("/dashboard/system", get(access::system_history))
         .route("/dashboard/daily", get(access::daily_stats))
+        .route("/dashboard/mail-health", get(insights::mail_health))
+        .route("/dashboard/abuse", get(insights::abuse))
+        .route("/dashboard/users", get(insights::users))
+        .route("/dashboard/operations", get(insights::operations))
         .route("/smtp-access/rules", get(access::rules_list).post(access::rule_create))
         .route("/smtp-access/rules/{id}", put(access::rule_update).delete(access::rule_delete))
         .route("/smtp-access/karma", get(access::karma_list))

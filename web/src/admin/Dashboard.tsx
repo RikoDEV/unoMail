@@ -5,6 +5,7 @@ import { formatTime } from '../lib/api';
 import { PageHeader, rowWithDetail, StatusChip, useCompactTable, useLoad, ScrollTable } from './common';
 import { RemoteAddress } from './RemoteAddress';
 import { DailyStatsChart } from './DailyStatsChart';
+import { DashboardInsights } from './DashboardInsights';
 import { UpdateNotice, useUpdateCheck, VersionChip } from './UpdateCheck';
 import { type ChartSeries, TimeChart } from './TimeChart';
 
@@ -339,6 +340,7 @@ export function DashboardPage() {
       <DailyStatsChart />
       <ActivityTables flow={data.last_24h} activity={activity.data ?? null} />
       <Capacity />
+      <DashboardInsights />
     </>
   );
 }

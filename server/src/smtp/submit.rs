@@ -156,6 +156,7 @@ pub async fn accept_inbound(app: &App, msg: Inbound<'_>) -> Outcome {
                         remote: &msg.ip.to_string(),
                         message_id: "",
                         size: msg.raw.len() as i64,
+                        delay: None,
                     },
                 )
                 .await;
@@ -912,6 +913,7 @@ pub async fn submit(app: &App, sub: Submission<'_>) -> Outcome {
                             remote: "",
                             message_id: "",
                             size: message.len() as i64,
+                            delay: None,
                         },
                     )
                     .await;

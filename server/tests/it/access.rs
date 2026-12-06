@@ -331,3 +331,65 @@ async fn capacity_history_for_the_dashboard_charts() {
     assert!(three_days.first().unwrap()["ts"].as_i64().unwrap() < now - 48 * 3600);
     assert_eq!(admin.get("/api/dashboard/system?hours=100000").await.status, StatusCode::OK, "the window is clamped");
 }
+
+#[tokio::test]
+async fn dashboard_insights_summarise_what_the_server_records() {
+    let (env, admin, bob) = admin_env().await;
+    let pages = ["mail-health", "abuse", "users", "operations"];
+    for page in pages {
+        assert_eq!(bob.get(&format!("/api/dashboard/{page}")).await.status, StatusCode::FORBIDDEN, "{page}");
+        let empty = admin.get(&format!("/api/dashboard/{page}")).await;
+        assert_eq!(empty.status, StatusCode::OK, "{page}: {}", empty.text);
+    }
+
+    let now = unomail::util::now();
+    let day = now.div_euclid(86_400);
+    let db = &env.app.db;
+    for (domain, dkim, spf, disposition, count) in [("good.example", "pass", "pass", "none", 8), ("bad.example", "fail", "fail", "reject", 2)] {
+        sqlx::query(
+            "INSERT INTO dmarc_observations (day, domain, source_ip, envelope_from, disposition, dkim, spf, dkim_domain, dkim_result, spf_domain, spf_result, count)
+             VALUES (?, ?, '192.0.2.1', '', ?, ?, ?, '', '', '', '', ?)",
+        )
+        .bind(day)
+        .bind(domain)
+        .bind(disposition)
+        .bind(dkim)
+        .bind(spf)
+        .bind(count)
+        .execute(db)
+        .await
+        .unwrap();
+    }
+    for (status, delay) in [("delivered", Some(2)), ("delivered", Some(10)), ("delivered", Some(100)), ("bounced", None)] {
+        sqlx::query("INSERT INTO delivery_log (ts, direction, sender, recipient, status, delay) VALUES (?, 'outbound', 'admin@example.org', 'x@remote.example', ?, ?)")
+            .bind(now)
+            .bind(status)
+            .bind(delay)
+            .execute(db)
+            .await
+            .unwrap();
+    }
+    for _ in 0..3 {
+        unomail::db::audit(db, "bob@example.org", "login.failed", "imap", "192.0.2.7", "").await;
+    }
+    unomail::db::audit(db, "bob@example.org", "login.success", "web", "192.0.2.8", "").await;
+
+    let health = admin.get("/api/dashboard/mail-health").await.body;
+    assert_eq!((&health["auth"]["total"], &health["auth"]["aligned"], &health["auth"]["rejected"]), (&json!(10), &json!(8), &json!(2)), "{health}");
+    assert_eq!(health["auth"]["failing"][0]["domain"], "bad.example");
+    assert_eq!(health["outbound"]["domains"][0], json!({ "domain": "example.org", "delivered": 3, "bounced": 1 }));
+    assert_eq!((&health["latency"]["samples"], &health["latency"]["median"], &health["latency"]["p95"]), (&json!(3), &json!(10), &json!(100)));
+
+    let abuse = admin.get("/api/dashboard/abuse").await.body;
+    assert_eq!(abuse["attacked"]["accounts"][0], json!({ "email": "bob@example.org", "failures": 3, "addresses": 1 }), "{abuse}");
+
+    let users = admin.get("/api/dashboard/users").await.body;
+    // Both accounts signed in through the web.
+    assert_eq!(users["active"]["day"], 2, "{users}");
+    assert!(users["protection"]["accounts"].as_i64().unwrap() >= 2);
+    assert_eq!(users["storage"]["largest"].as_array().unwrap().len(), 2);
+
+    let operations = admin.get("/api/dashboard/operations").await.body;
+    assert_eq!(operations["dkim"]["domains"], 1, "{operations}");
+    assert!(operations["backup"]["last"].is_null());
+}

@@ -251,4 +251,18 @@ test.describe('previews and capacity', () => {
     await expect(table.getByRole('row')).toHaveCount(8);
     await expect(table.getByRole('columnheader', { name: 'remote' })).toBeVisible();
   });
+
+  test('the dashboard summarises mail health, abuse, users and operations', async ({ page }) => {
+    await login(page, ADMIN.email, ADMIN.password);
+    await openAdmin(page, 'Dashboard');
+    const insights = page.getByTestId('insights');
+    for (const group of ['Mail health', 'Abuse and spam', 'Users and storage', 'Operations']) {
+      await expect(insights.getByRole('heading', { name: group })).toBeVisible();
+    }
+    // Once loaded no card is still a placeholder, and the figures come from this server's own accounts.
+    await expect(insights.locator('[aria-busy="true"]')).toHaveCount(0);
+    await expect(insights.getByText('Largest mailboxes')).toBeVisible();
+    await expect(insights.getByText(ADMIN.email)).toBeVisible();
+    await expect(insights.getByText('Domains without a DKIM key')).toBeVisible();
+  });
 });
