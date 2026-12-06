@@ -51,8 +51,8 @@ interface Row { label: string; value: string }
 function InsightCard({ title, value, hint, rows, data }: { title: string; value?: string | number; hint?: ReactNode; rows?: Row[]; data: unknown }) {
   const loading = !data;
   return (
-    <Card variant="outlined" sx={{ minWidth: 0 }} aria-busy={loading}>
-      <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: { xs: 1.5, sm: 2 } } }}>
+    <Card variant="outlined" sx={{ minWidth: 0, height: '100%' }} aria-busy={loading}>
+      <CardContent sx={{ p: { xs: 1.5, sm: 2 }, '&:last-child': { pb: { xs: 1.5, sm: 2 } }, height: '100%', display: 'flex', flexDirection: 'column' }}>
         <Typography variant="body2" noWrap sx={{ color: 'text.secondary' }} title={title}>{title}</Typography>
         {loading ? (
           <>
@@ -63,7 +63,7 @@ function InsightCard({ title, value, hint, rows, data }: { title: string; value?
         ) : (
           <>
             <Typography variant="h4" component="div" noWrap sx={{ fontSize: { xs: '1.375rem', sm: '2.125rem' } }}>{value ?? '–'}</Typography>
-            {hint && <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>{hint}</Typography>}
+            {hint && <Typography variant="caption" component="div" sx={{ color: 'text.secondary' }}>{hint}</Typography>}
             {rows && rows.length > 0 && (
               <Box component="ul" sx={{ listStyle: 'none', m: 0, mt: 1, p: 0 }}>
                 {rows.map((row, index) => (
@@ -113,7 +113,7 @@ function Group({ title, error, children }: { title: string; error: string; child
     <Box component="section" sx={{ mt: 3 }}>
       <Typography variant="h6" sx={{ mb: 1 }}>{title}</Typography>
       {error ? <Alert severity="error">{error}</Alert> : (
-        <Box sx={{ display: 'grid', gap: { xs: 1, sm: 2 }, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', alignItems: 'start' }}>{children}</Box>
+        <Box sx={{ display: 'grid', gap: { xs: 1, sm: 2 }, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 260px), 1fr))', alignItems: 'stretch' }}>{children}</Box>
       )}
     </Box>
   );
