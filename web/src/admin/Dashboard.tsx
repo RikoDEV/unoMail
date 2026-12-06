@@ -328,7 +328,7 @@ export function DashboardPage() {
         <Alert
           severity="error"
           sx={{ mb: 2 }}
-          action={<Button color="inherit" size="small" variant="outlined" component={RouterLink} to="/admin/mailboxes">{t('Review in Mailboxes')}</Button>}
+          action={<Button color="inherit" size="small" variant="outlined" component={RouterLink} to="/admin/mailboxes?blocked=1">{t('Review in Mailboxes')}</Button>}
         >
           {t('{{count}} accounts are blocked from sending because of suspicious outbound activity.', { count: data.blocked_accounts })}
           <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>

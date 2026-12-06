@@ -2422,5 +2422,7 @@
   "Per day: spam (blue), not spam (green)": "Günlük: spam (mavi), spam değil (yeşil)",
   "Per day: contacts added (blue), calendar changes (green)": "Günlük: eklenen kişiler (mavi), takvim değişiklikleri (yeşil)",
   "{{value}} of {{total}}": "{{value}} / {{total}}",
-  "Review in Mailboxes": "Posta kutularında incele"
+  "Review in Mailboxes": "Posta kutularında incele",
+  "Sending blocked only": "Yalnızca gönderimi engellenenler",
+  "Blocked by an administrator": "Bir yönetici tarafından engellendi"
 }

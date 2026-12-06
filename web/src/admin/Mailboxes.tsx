@@ -5,6 +5,7 @@ import Edit from '@mui/icons-material/Edit';
 import MoveToInbox from '@mui/icons-material/MoveToInbox';
 import { Alert, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, MenuItem, Stack, Switch, TableBody, TableCell, TableHead, TableRow, TextField, Tooltip, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { del, formatBytes, get, patch, post, errorText } from '../lib/api';
 import { useAuth } from '../app';
 import { ConfirmDialog, DialogButtons, PageHeader, routeBy, ScrollTable, StatusChip, UsageBar, useAction, useFormAction, useLoad, validators } from './common';
@@ -233,6 +234,8 @@ export function Mailboxes() {
   const { account } = useAuth();
   const isSuper = account?.role === 'super_admin';
   const [search, setSearch] = useState('');
+  const [params, setParams] = useSearchParams();
+  const blockedOnly = params.get('blocked') === '1';
   const [query, setQuery] = useState('');
   const { data, error, reload } = useLoad(() => get<MailboxList>(`/api/accounts?limit=200&q=${encodeURIComponent(query)}`), [query]);
   const { run, feedback, notify } = useAction();
@@ -296,6 +299,12 @@ export function Mailboxes() {
   return (
     <>
       <PageHeader title={t('Mailboxes')}>
+        <Chip
+          label={t('Sending blocked only')}
+          color={blockedOnly ? 'error' : 'default'}
+          variant={blockedOnly ? 'filled' : 'outlined'}
+          onClick={() => setParams(blockedOnly ? {} : { blocked: '1' }, { replace: true })}
+        />
         <TextField label={t('Search')} value={search} onChange={(e) => setSearch(e.target.value)} sx={{ width: 240 }} />
         <Button variant="contained" startIcon={<Add />} onClick={() => open(EMPTY)}>
           {t('Add mailbox')}
@@ -320,7 +329,7 @@ export function Mailboxes() {
           </TableRow>
         </TableHead>
         <TableBody>
-          {(data?.items ?? []).map((box) => (
+          {(data?.items ?? []).filter((box) => !blockedOnly || box.outbound_blocked).map((box) => (
             <TableRow key={box.id} hover sx={{ opacity: box.enabled ? 1 : 0.55 }}>
               <TableCell sx={{ minWidth: 240 }}>
                 {box.email}
@@ -332,6 +341,11 @@ export function Mailboxes() {
                 {box.send_only && <Chip size="small" color="secondary" label={t('send only')} sx={{ ml: 1 }} />}
                 {box.outbound_blocked && <Chip size="small" color="error" label={t('sending blocked')} sx={{ ml: 1 }} />}
                 {!box.enabled && <Chip size="small" color="warning" variant="outlined" label={t('disabled')} sx={{ ml: 1 }} />}
+                {box.outbound_blocked && (
+                  <Typography variant="caption" sx={{ color: 'error.main', display: 'block' }}>
+                    {box.outbound_blocked_reason ? t('Blocked automatically: {{reason}}', { reason: box.outbound_blocked_reason }) : t('Blocked by an administrator')}
+                  </Typography>
+                )}
               </TableCell>
               <TableCell sx={{ minWidth: 140 }}>{box.display_name}</TableCell>
               <TableCell sx={{ whiteSpace: 'nowrap' }}>{box.role.replace('_', ' ')}</TableCell>

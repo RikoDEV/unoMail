@@ -2374,5 +2374,7 @@
   "Per day: spam (blue), not spam (green)": "1日あたり：スパム（青）、非スパム（緑）",
   "Per day: contacts added (blue), calendar changes (green)": "1日あたり：追加された連絡先（青）、カレンダーの変更（緑）",
   "{{value}} of {{total}}": "{{total}}件中{{value}}件",
-  "Review in Mailboxes": "メールボックスで確認"
+  "Review in Mailboxes": "メールボックスで確認",
+  "Sending blocked only": "送信ブロック中のみ",
+  "Blocked by an administrator": "管理者によりブロック"
 }

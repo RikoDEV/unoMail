@@ -2422,5 +2422,7 @@
   "Per day: spam (blue), not spam (green)": "Naponta: spam (kék), nem spam (zöld)",
   "Per day: contacts added (blue), calendar changes (green)": "Naponta: hozzáadott névjegyek (kék), naptárváltozások (zöld)",
   "{{value}} of {{total}}": "{{value}} / {{total}}",
-  "Review in Mailboxes": "Megtekintés a Postafiókokban"
+  "Review in Mailboxes": "Megtekintés a Postafiókokban",
+  "Sending blocked only": "Csak tiltott küldéssel",
+  "Blocked by an administrator": "Rendszergazda tiltotta le"
 }

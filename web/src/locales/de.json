@@ -2422,5 +2422,7 @@
   "Per day: spam (blue), not spam (green)": "Pro Tag: Spam (blau), kein Spam (grün)",
   "Per day: contacts added (blue), calendar changes (green)": "Pro Tag: neue Kontakte (blau), Kalenderänderungen (grün)",
   "{{value}} of {{total}}": "{{value}} von {{total}}",
-  "Review in Mailboxes": "In den Postfächern prüfen"
+  "Review in Mailboxes": "In den Postfächern prüfen",
+  "Sending blocked only": "Nur mit gesperrtem Versand",
+  "Blocked by an administrator": "Von einem Administrator gesperrt"
 }

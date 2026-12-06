@@ -2614,5 +2614,7 @@
   "Per day: spam (blue), not spam (green)": "يوميًا: مزعج (أزرق)، غير مزعج (أخضر)",
   "Per day: contacts added (blue), calendar changes (green)": "يوميًا: جهات اتصال مضافة (أزرق)، تغييرات التقويم (أخضر)",
   "{{value}} of {{total}}": "{{value}} من {{total}}",
-  "Review in Mailboxes": "المراجعة في صناديق البريد"
+  "Review in Mailboxes": "المراجعة في صناديق البريد",
+  "Sending blocked only": "الإرسال المحظور فقط",
+  "Blocked by an administrator": "حظره أحد المسؤولين"
 }

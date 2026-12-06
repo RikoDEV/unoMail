@@ -2374,5 +2374,7 @@
   "Per day: spam (blue), not spam (green)": "일별: 스팸(파랑), 스팸 아님(초록)",
   "Per day: contacts added (blue), calendar changes (green)": "일별: 추가된 연락처(파랑), 캘린더 변경(초록)",
   "{{value}} of {{total}}": "{{total}}건 중 {{value}}건",
-  "Review in Mailboxes": "사서함에서 확인"
+  "Review in Mailboxes": "사서함에서 확인",
+  "Sending blocked only": "발송 차단된 항목만",
+  "Blocked by an administrator": "관리자가 차단함"
 }

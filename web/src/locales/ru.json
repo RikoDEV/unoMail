@@ -2518,5 +2518,7 @@
   "Per day: spam (blue), not spam (green)": "В день: спам (синий), не спам (зелёный)",
   "Per day: contacts added (blue), calendar changes (green)": "В день: добавленные контакты (синий), изменения календаря (зелёный)",
   "{{value}} of {{total}}": "{{value}} из {{total}}",
-  "Review in Mailboxes": "Проверить в разделе «Почтовые ящики»"
+  "Review in Mailboxes": "Проверить в разделе «Почтовые ящики»",
+  "Sending blocked only": "Только с заблокированной отправкой",
+  "Blocked by an administrator": "Заблокировано администратором"
 }

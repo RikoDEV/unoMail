@@ -2518,5 +2518,7 @@
   "Per day: spam (blue), not spam (green)": "Za deň: spam (modro), nie je spam (zeleno)",
   "Per day: contacts added (blue), calendar changes (green)": "Za deň: pridané kontakty (modro), zmeny kalendára (zeleno)",
   "{{value}} of {{total}}": "{{value}} z {{total}}",
-  "Review in Mailboxes": "Skontrolovať v Schránkach"
+  "Review in Mailboxes": "Skontrolovať v Schránkach",
+  "Sending blocked only": "Iba s blokovaným odosielaním",
+  "Blocked by an administrator": "Zablokované správcom"
 }

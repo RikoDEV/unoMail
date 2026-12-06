@@ -2422,5 +2422,7 @@
   "Per day: spam (blue), not spam (green)": "Per dag: skräppost (blått), inte skräppost (grönt)",
   "Per day: contacts added (blue), calendar changes (green)": "Per dag: tillagda kontakter (blått), kalenderändringar (grönt)",
   "{{value}} of {{total}}": "{{value}} av {{total}}",
-  "Review in Mailboxes": "Granska i Brevlådor"
+  "Review in Mailboxes": "Granska i Brevlådor",
+  "Sending blocked only": "Endast med blockerad sändning",
+  "Blocked by an administrator": "Blockerad av en administratör"
 }

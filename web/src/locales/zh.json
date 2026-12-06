@@ -2374,5 +2374,7 @@
   "Per day: spam (blue), not spam (green)": "每日：垃圾邮件（蓝色），非垃圾邮件（绿色）",
   "Per day: contacts added (blue), calendar changes (green)": "每日：新增联系人（蓝色），日历变更（绿色）",
   "{{value}} of {{total}}": "{{total}}封中有{{value}}封",
-  "Review in Mailboxes": "在邮箱中查看"
+  "Review in Mailboxes": "在邮箱中查看",
+  "Sending blocked only": "仅显示已禁止发送的",
+  "Blocked by an administrator": "已被管理员禁止"
 }

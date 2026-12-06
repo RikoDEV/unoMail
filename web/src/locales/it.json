@@ -2470,5 +2470,7 @@
   "Per day: spam (blue), not spam (green)": "Al giorno: spam (blu), non spam (verde)",
   "Per day: contacts added (blue), calendar changes (green)": "Al giorno: contatti aggiunti (blu), modifiche al calendario (verde)",
   "{{value}} of {{total}}": "{{value}} su {{total}}",
-  "Review in Mailboxes": "Controlla nelle Caselle"
+  "Review in Mailboxes": "Controlla nelle Caselle",
+  "Sending blocked only": "Solo invio bloccato",
+  "Blocked by an administrator": "Bloccato da un amministratore"
 }
