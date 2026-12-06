@@ -31,8 +31,8 @@ fn is_type(value: &Value, kind: &str) -> bool {
     value["@type"].as_str().is_some_and(matches) || value["@type"].as_array().is_some_and(|a| a.iter().filter_map(Value::as_str).any(matches))
 }
 pub fn date(value: &str) -> Option<String> {
-    if value.len() == 10 && chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").is_ok() { return Some(value.into()); }
-    chrono::DateTime::parse_from_rfc3339(value).ok().map(|_| value.to_owned())
+    if value.len() == 10 && jiff::civil::Date::strptime("%Y-%m-%d", value).is_ok() { return Some(value.into()); }
+    value.parse::<jiff::Timestamp>().ok().map(|_| value.to_owned())
 }
 fn status(value: &str) -> Status {
     match value.rsplit('/').next().unwrap_or(value).to_ascii_lowercase().as_str() {
@@ -125,7 +125,7 @@ fn venue(value: &Value) -> Option<String> {
 /// A date, an RFC 3339 instant, or a local date-time without zone (kept as written, so it
 /// shows as the local time at the place it describes).
 pub fn when(value: &str) -> Option<String> {
-    date(value).or_else(|| ["%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M"].iter().any(|f| chrono::NaiveDateTime::parse_from_str(value, f).is_ok()).then(|| value.to_owned()))
+    date(value).or_else(|| ["%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M"].iter().any(|f| jiff::civil::DateTime::strptime(f, value).is_ok()).then(|| value.to_owned()))
 }
 fn time(value: &Value, keys: &[&str]) -> Option<String> { keys.iter().find_map(|k| field(value, k)).and_then(|s| when(&s)) }
 fn action_url(value: &Value) -> Option<String> {

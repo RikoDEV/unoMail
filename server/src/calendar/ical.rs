@@ -6,11 +6,13 @@
 //! and, when the web client edits an event, to change a few properties while everything a
 //! calendar program put there (alarms, attendees, vendor extensions) stays in place.
 
-use chrono::{Duration, NaiveDate, NaiveDateTime, TimeZone, Utc};
-use chrono_tz::Tz;
+use super::clock::{self, Tz};
+use jiff::civil::{Date, DateTime};
 
 /// Upper bound on the occurrences taken from one recurring event per request.
-const MAX_OCCURRENCES: u16 = 750;
+const MAX_OCCURRENCES: usize = 750;
+/// Periods one expansion may walk through; keeps rules like FREQ=SECONDLY cheap.
+const RECURRENCE_STEPS: u64 = 200_000;
 pub const MAX_OBJECT_BYTES: usize = 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -214,33 +216,43 @@ pub struct Moment {
     pub all_day: bool,
 }
 
-fn parse_date(value: &str) -> Option<NaiveDate> {
-    NaiveDate::parse_from_str(value.get(..8)?, "%Y%m%d").ok()
+fn parse_date(value: &str) -> Option<Date> {
+    clock::compact_date(value.get(..8)?)
+}
+
+fn midnight(day: Date) -> Option<i64> {
+    clock::utc_seconds(day.at(0, 0, 0, 0))
+}
+
+/// The zone a property names, or `zone`.
+fn zone_of(property: &Property, zone: &Tz) -> Tz {
+    property.param("TZID").and_then(clock::zone).unwrap_or_else(|| zone.clone())
 }
 
 /// Interprets a DATE or DATE-TIME value. Times without a zone ("floating") are wall-clock
 /// times wherever the reader is, so they are read in `zone`, the reader's own time zone; so
 /// are times in a zone this server does not know.
-pub fn moment_in(property: &Property, zone: Tz) -> Option<Moment> {
+pub fn moment_in(property: &Property, zone: &Tz) -> Option<Moment> {
     let value = property.value.trim();
     if property.param("VALUE") == Some("DATE") || (value.len() == 8 && !value.contains('T')) {
-        return Some(Moment { at: parse_date(value)?.and_hms_opt(0, 0, 0)?.and_utc().timestamp(), all_day: true });
+        return Some(Moment { at: midnight(parse_date(value)?)?, all_day: true });
     }
-    let naive = NaiveDateTime::parse_from_str(value.trim_end_matches('Z'), "%Y%m%dT%H%M%S").ok()?;
+    let naive = clock::compact_datetime(value.trim_end_matches('Z'))?;
     let at = if value.ends_with('Z') {
-        naive.and_utc().timestamp()
+        clock::utc_seconds(naive)?
     } else {
-        let zone = property.param("TZID").and_then(|tzid| tzid.parse::<Tz>().ok()).unwrap_or(zone);
-        // A time the clocks skipped (RFC 5545: read with the offset before the gap) comes an hour on.
-        let shifted = naive.checked_add_signed(Duration::hours(1)).and_then(|later| zone.from_local_datetime(&later).earliest());
-        zone.from_local_datetime(&naive).earliest().or(shifted).map_or(naive.and_utc().timestamp(), |local| local.timestamp())
+        // A time the clocks skipped is read with the offset before the gap (RFC 5545).
+        match clock::instant(naive, &zone_of(property, zone)) {
+            Some(at) => at,
+            None => clock::utc_seconds(naive)?,
+        }
     };
     Some(Moment { at, all_day: false })
 }
 
 /// [`moment_in`] for values that are known to carry their zone (or to be in UTC).
 pub fn moment(property: &Property) -> Option<Moment> {
-    moment_in(property, Tz::UTC)
+    moment_in(property, &Tz::UTC)
 }
 
 /// Parses an RFC 5545 DURATION such as `PT1H30M`, `P1D` or `P2W` into seconds.
@@ -291,7 +303,7 @@ pub fn duration_secs(value: &str) -> Option<i64> {
 }
 
 /// Start and end (exclusive) of an event or to-do component.
-fn span(component: &Component, zone: Tz) -> Option<(Moment, i64)> {
+fn span(component: &Component, zone: &Tz) -> Option<(Moment, i64)> {
     let start = component.prop("DTSTART").or_else(|| component.prop("DUE")).and_then(|p| moment_in(p, zone))?;
     let end = match component.prop("DTEND").or_else(|| component.prop("DUE")).and_then(|p| moment_in(p, zone)) {
         Some(end) => end.at,
@@ -369,7 +381,7 @@ fn items(calendar: &Component) -> impl Iterator<Item = &Component> {
 
 /// Validates an object for storage and extracts the indexed facts. A calendar object holds
 /// exactly one event or to-do (possibly with overridden instances), all sharing one UID.
-pub fn inspect(text: &str, zone: Tz) -> Result<ObjectInfo, String> {
+pub fn inspect(text: &str, zone: &Tz) -> Result<ObjectInfo, String> {
     if text.len() > MAX_OBJECT_BYTES {
         return Err("the calendar object is too large".into());
     }
@@ -423,7 +435,7 @@ fn text_of(component: &Component, name: &str, max: usize) -> String {
 }
 
 /// When the reminders of a component are due for an occurrence from `start` to `end`.
-fn alarm_times(component: &Component, start: i64, end: i64, zone: Tz) -> Vec<i64> {
+fn alarm_times(component: &Component, start: i64, end: i64, zone: &Tz) -> Vec<i64> {
     component
         .children
         .iter()
@@ -439,7 +451,7 @@ fn alarm_times(component: &Component, start: i64, end: i64, zone: Tz) -> Vec<i64
         .collect()
 }
 
-fn occurrence(component: &Component, start: i64, length: i64, all_day: bool, recurrence_id: Option<i64>, zone: Tz) -> Occurrence {
+fn occurrence(component: &Component, start: i64, length: i64, all_day: bool, recurrence_id: Option<i64>, zone: &Tz) -> Occurrence {
     let is = |name: &str, value: &str| component.value(name).is_some_and(|v| v.trim().eq_ignore_ascii_case(value));
     Occurrence {
         start,
@@ -458,7 +470,7 @@ fn occurrence(component: &Component, start: i64, length: i64, all_day: bool, rec
 
 /// Rewrites a date or time property into the form the recurrence library expects: all-day
 /// values become UTC times, zoned values keep their zone, floating ones get the reader's.
-fn rule_line(property: &Property, all_day: bool, zone: Tz) -> Option<String> {
+fn rule_line(property: &Property, all_day: bool, zone: &Tz) -> Option<String> {
     let convert = |value: &str| -> Option<String> {
         let value = value.trim();
         if all_day || (value.len() == 8 && !value.contains('T')) {
@@ -467,11 +479,11 @@ fn rule_line(property: &Property, all_day: bool, zone: Tz) -> Option<String> {
         Some(value.to_owned())
     };
     let values: Vec<String> = property.value.split(',').filter_map(convert).collect();
-    let zone = property.param("TZID").and_then(|tzid| tzid.parse::<Tz>().ok()).unwrap_or(zone);
+    let zone = zone_of(property, zone);
     if values.iter().all(|value| value.ends_with('Z')) {
         return Some(format!("{}:{}", property.name, values.join(",")));
     }
-    if zone == Tz::UTC {
+    if clock::is_utc(&zone) {
         let values: Vec<String> = values.into_iter().map(|v| if v.ends_with('Z') { v } else { format!("{v}Z") }).collect();
         return Some(format!("{}:{}", property.name, values.join(",")));
     }
@@ -479,15 +491,15 @@ fn rule_line(property: &Property, all_day: bool, zone: Tz) -> Option<String> {
     let values: Vec<String> = values
         .into_iter()
         .filter_map(|v| match v.strip_suffix('Z') {
-            Some(utc) => Some(NaiveDateTime::parse_from_str(utc, "%Y%m%dT%H%M%S").ok()?.and_utc().with_timezone(&zone).format("%Y%m%dT%H%M%S").to_string()),
+            Some(utc) => clock::format_at(clock::utc_seconds(clock::compact_datetime(utc)?)?, &zone, "%Y%m%dT%H%M%S"),
             None => Some(v),
         })
         .collect();
-    Some(format!("{};TZID={}:{}", property.name, zone.name(), values.join(",")))
+    Some(format!("{};TZID={}:{}", property.name, clock::name(&zone), values.join(",")))
 }
 
 /// The start times of a recurring component between `from` and `to`.
-fn recurrence_starts(master: &Component, start: Moment, from: i64, to: i64, zone: Tz) -> Option<(Vec<i64>, bool)> {
+fn recurrence_starts(master: &Component, start: Moment, from: i64, to: i64, zone: &Tz) -> Option<(Vec<i64>, bool)> {
     let dtstart = master.prop("DTSTART")?;
     let mut lines = vec![rule_line(dtstart, start.all_day, zone)?];
     for property in &master.props {
@@ -501,15 +513,15 @@ fn recurrence_starts(master: &Component, start: Moment, from: i64, to: i64, zone
                         Some((key, until)) if key.eq_ignore_ascii_case("UNTIL") => {
                             let until = until.trim();
                             // A value without a zone is on the clock of the event.
-                            let event_zone = dtstart.param("TZID").and_then(|tzid| tzid.parse::<Tz>().ok()).unwrap_or(zone);
-                            let local = |naive: NaiveDateTime| event_zone.from_local_datetime(&naive).earliest().map(|t| t.with_timezone(&Utc).format("%Y%m%dT%H%M%SZ").to_string());
+                            let event_zone = zone_of(dtstart, zone);
+                            let local = |naive: DateTime| clock::instant(naive, &event_zone).and_then(|at| clock::format_at(at, &Tz::UTC, "%Y%m%dT%H%M%SZ"));
                             if until.ends_with('Z') {
                                 format!("UNTIL={until}")
                             } else if until.len() == 8 {
-                                let end = if start.all_day { None } else { parse_date(until).and_then(|day| day.and_hms_opt(23, 59, 59)).and_then(local) };
+                                let end = if start.all_day { None } else { parse_date(until).and_then(|day| local(day.at(23, 59, 59, 0))) };
                                 format!("UNTIL={}", end.unwrap_or_else(|| format!("{until}T235959Z")))
                             } else {
-                                let end = NaiveDateTime::parse_from_str(until, "%Y%m%dT%H%M%S").ok().and_then(local);
+                                let end = clock::compact_datetime(until).and_then(local);
                                 format!("UNTIL={}", end.unwrap_or_else(|| format!("{until}Z")))
                             }
                         }
@@ -522,13 +534,28 @@ fn recurrence_starts(master: &Component, start: Moment, from: i64, to: i64, zone
             _ => {}
         }
     }
-    let set: rrule::RRuleSet = lines.join("\n").parse().ok()?;
-    let bound = |seconds: i64| Utc.timestamp_opt(seconds.clamp(-62_000_000_000, 250_000_000_000), 0).single().map(|t| t.with_timezone(&rrule::Tz::UTC));
-    let result = set.after(bound(from)?).before(bound(to)?).all(MAX_OCCURRENCES);
-    Some((result.dates.iter().map(|date| date.timestamp()).collect(), result.limited))
+    let options = occur::Options::default().with_step_budget(RECURRENCE_STEPS);
+    let set = occur::RecurrenceSet::parse_with(&lines.join("\n"), &options).ok()?;
+    let bound = |seconds: i64| seconds.clamp(-62_000_000_000, 250_000_000_000);
+    match set.between_keys(bound(from), bound(to)) {
+        Ok(found) => Some((found.iter().take(MAX_OCCURRENCES).map(occur::Occurrence::key).collect(), found.len() > MAX_OCCURRENCES)),
+        // A window too far from the start to jump to: walk from the start for a while, and
+        // report the cut like one with too many occurrences.
+        Err(occur::Error::StepBudgetExceeded { .. }) => {
+            let (lo, hi) = (bound(from), bound(to));
+            let mut starts = Vec::new();
+            for key in set.iter().ok()?.take(RECURRENCE_STEPS as usize).map(|o| o.key()).take_while(|key| *key < hi) {
+                if key >= lo && starts.len() < MAX_OCCURRENCES {
+                    starts.push(key);
+                }
+            }
+            Some((starts, true))
+        }
+        Err(_) => None,
+    }
 }
 
-fn occurrences_of(calendar: &Component, from: i64, to: i64, zone: Tz) -> Expanded {
+fn occurrences_of(calendar: &Component, from: i64, to: i64, zone: &Tz) -> Expanded {
     let mut list = Vec::new();
     let mut limited = false;
     let overrides: Vec<(&Component, i64)> = items(calendar).filter_map(|c| Some((c, moment_in(c.prop("RECURRENCE-ID")?, zone)?.at))).collect();
@@ -576,7 +603,7 @@ fn occurrences_of(calendar: &Component, from: i64, to: i64, zone: Tz) -> Expande
 }
 
 /// The occurrences of a stored object that overlap the window `[from, to)`.
-pub fn occurrences(text: &str, from: i64, to: i64, zone: Tz) -> Vec<Occurrence> {
+pub fn occurrences(text: &str, from: i64, to: i64, zone: &Tz) -> Vec<Occurrence> {
     parse(text).map(|calendar| occurrences_of(&calendar, from, to, zone).list).unwrap_or_default()
 }
 
@@ -632,30 +659,29 @@ pub struct Organizer<'a> {
 fn timing(input: &EventInput) -> Result<(Property, Property, Option<Property>), String> {
     let (mut start, mut end) = (Property::new("DTSTART", ""), Property::new("DTEND", ""));
     if input.all_day {
-        let first = NaiveDate::parse_from_str(&input.start, "%Y-%m-%d").map_err(|_| "invalid start date")?;
-        let last = NaiveDate::parse_from_str(&input.end, "%Y-%m-%d").map_err(|_| "invalid end date")?;
+        let first = clock::iso_date(&input.start).ok_or("invalid start date")?;
+        let last = clock::iso_date(&input.end).ok_or("invalid end date")?;
         if last < first {
             return Err("the event ends before it starts".into());
         }
         // iCalendar's end date is exclusive.
-        start.value = first.format("%Y%m%d").to_string();
-        end.value = last.checked_add_signed(Duration::days(1)).ok_or("invalid end date")?.format("%Y%m%d").to_string();
+        start.value = first.strftime("%Y%m%d").to_string();
+        end.value = clock::add_days(last, 1).ok_or("invalid end date")?.strftime("%Y%m%d").to_string();
         for property in [&mut start, &mut end] {
             property.params.push(("VALUE".into(), "DATE".into()));
         }
     } else {
-        let zone: Tz = input.timezone.parse().map_err(|_| "unknown time zone")?;
-        let parse = |value: &str| NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M").or_else(|_| NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S"));
-        let (first, last) = (parse(&input.start).map_err(|_| "invalid start time")?, parse(&input.end).map_err(|_| "invalid end time")?);
+        let zone = clock::zone(&input.timezone).ok_or("unknown time zone")?;
+        let (first, last) = (clock::iso_datetime(&input.start).ok_or("invalid start time")?, clock::iso_datetime(&input.end).ok_or("invalid end time")?);
         if last < first {
             return Err("the event ends before it starts".into());
         }
         for (property, value) in [(&mut start, first), (&mut end, last)] {
-            if zone == Tz::UTC {
-                property.value = value.format("%Y%m%dT%H%M%SZ").to_string();
+            if clock::is_utc(&zone) {
+                property.value = value.strftime("%Y%m%dT%H%M%SZ").to_string();
             } else {
-                property.value = value.format("%Y%m%dT%H%M%S").to_string();
-                property.params.push(("TZID".into(), zone.name().to_owned()));
+                property.value = value.strftime("%Y%m%dT%H%M%S").to_string();
+                property.params.push(("TZID".into(), clock::name(&zone).to_owned()));
             }
         }
     }
@@ -669,14 +695,14 @@ fn timing(input: &EventInput) -> Result<(Property, Property, Option<Property>), 
         // Let the recurrence library have the last word on whether the rule makes sense.
         let probe = Component { name: "VEVENT".into(), props: vec![start.clone(), Property::new("RRULE", rule.clone())], children: Vec::new() };
         let at = moment(&start).ok_or("invalid start")?;
-        recurrence_starts(&probe, at, at.at, at.at + 86400, Tz::UTC).ok_or("invalid recurrence rule")?;
+        recurrence_starts(&probe, at, at.at, at.at + 86400, &Tz::UTC).ok_or("invalid recurrence rule")?;
         Some(Property::new("RRULE", rule))
     };
     Ok((start, end, rule))
 }
 
 fn stamp() -> String {
-    Utc::now().format("%Y%m%dT%H%M%SZ").to_string()
+    clock::now_stamp()
 }
 
 /// Rewrites the guest list. Guests that stay keep their answer; `me` becomes the organizer.
@@ -779,7 +805,7 @@ fn bump_sequence(event: &mut Component) {
     event.set(Some(Property::new("SEQUENCE", (sequence + 1).to_string())), "SEQUENCE");
 }
 
-fn describe_component(event: &Component, zone: Tz, moved: Option<(i64, i64)>) -> Option<EventInput> {
+fn describe_component(event: &Component, zone: &Tz, moved: Option<(i64, i64)>) -> Option<EventInput> {
     let start_property = event.prop("DTSTART")?;
     let start = moment_in(start_property, zone)?;
     let (from, to) = match moved {
@@ -787,13 +813,13 @@ fn describe_component(event: &Component, zone: Tz, moved: Option<(i64, i64)>) ->
         None => span(event, zone).map(|(start, end)| (start.at, end))?,
     };
     // Shown in the zone the event was written in; floating times in the reader's.
-    let zone = if start_property.value.trim().ends_with('Z') { Tz::UTC } else { start_property.param("TZID").and_then(|tzid| tzid.parse::<Tz>().ok()).unwrap_or(zone) };
+    let zone = if start_property.value.trim().ends_with('Z') { Tz::UTC } else { zone_of(start_property, zone) };
     let (first, last) = if start.all_day {
-        let day = |at: i64| Utc.timestamp_opt(at, 0).single().map(|t| t.format("%Y-%m-%d").to_string());
+        let day = |at: i64| clock::format_at(at, &Tz::UTC, "%Y-%m-%d");
         // The stored end is exclusive; the client works with the last day of the event.
         (day(from)?, day((to - 86400).max(from))?)
     } else {
-        let local = |at: i64| zone.timestamp_opt(at, 0).single().map(|t| t.format("%Y-%m-%dT%H:%M").to_string());
+        let local = |at: i64| clock::format_at(at, &zone, "%Y-%m-%dT%H:%M");
         (local(from)?, local(to)?)
     };
     let own = organizer(event);
@@ -804,7 +830,7 @@ fn describe_component(event: &Component, zone: Tz, moved: Option<(i64, i64)>) ->
         start: first,
         end: last,
         all_day: start.all_day,
-        timezone: zone.name().to_owned(),
+        timezone: clock::name(&zone).to_owned(),
         rrule: event.value("RRULE").unwrap_or("").trim().to_owned(),
         attendees: attendees(event).into_iter().map(|a| a.email).filter(|email| Some(email) != own.as_ref()).collect(),
         reminder: Some(reminder_of(event)),
@@ -815,14 +841,14 @@ fn main_event(calendar: &Component) -> Option<usize> {
     calendar.children.iter().position(|c| c.name == "VEVENT" && c.prop("RECURRENCE-ID").is_none())
 }
 
-fn override_index(calendar: &Component, recurrence_id: i64, zone: Tz) -> Option<usize> {
+fn override_index(calendar: &Component, recurrence_id: i64, zone: &Tz) -> Option<usize> {
     calendar.children.iter().position(|c| c.name == "VEVENT" && c.prop("RECURRENCE-ID").and_then(|p| moment_in(p, zone)).is_some_and(|id| id.at == recurrence_id))
 }
 
 /// An event of a stored object in the form the web client edits (the inverse of
 /// [`build_event`]): the main event, or with `recurrence_id` one occurrence of a series.
 /// Wall-clock times are given in the zone the event was written in.
-pub fn describe_event(text: &str, zone: Tz, recurrence_id: Option<i64>) -> Option<EventInput> {
+pub fn describe_event(text: &str, zone: &Tz, recurrence_id: Option<i64>) -> Option<EventInput> {
     let calendar = parse(text).ok()?;
     let main = &calendar.children[main_event(&calendar)?];
     let Some(id) = recurrence_id else { return describe_component(main, zone, None) };
@@ -859,8 +885,8 @@ pub fn update_event(existing: &str, input: &EventInput, organizer: Option<&Organ
     bump_sequence(event);
     // The form works in minutes and one zone. A value it gave back unchanged is the same moment,
     // whatever it looks like: the original stays, and nothing counts as a change of time.
-    let zone: Tz = input.timezone.parse().unwrap_or(Tz::UTC);
-    let minute = |property: &Property| moment_in(property, zone).map(|m| (m.at.div_euclid(60), m.all_day));
+    let zone = clock::zone(&input.timezone).unwrap_or(Tz::UTC);
+    let minute = |property: &Property| moment_in(property, &zone).map(|m| (m.at.div_euclid(60), m.all_day));
     for (name, old) in [("DTSTART", &before.0), ("DTEND", &before.1)] {
         if let Some(old) = old
             && event.prop(name).is_some_and(|new| minute(new).is_some() && minute(new) == minute(old))
@@ -886,17 +912,16 @@ pub fn update_event(existing: &str, input: &EventInput, organizer: Option<&Organ
 
 /// A property naming the moment `at` in the same form as `model` (the start of the series):
 /// a date for all-day events, UTC, or a wall-clock time in the model's zone.
-fn stamp_like(model: &Property, name: &str, at: i64, zone: Tz) -> Option<Property> {
-    let time = Utc.timestamp_opt(at, 0).single()?;
+fn stamp_like(model: &Property, name: &str, at: i64, zone: &Tz) -> Option<Property> {
     let mut property = Property::new(name, "");
     if moment_in(model, zone)?.all_day {
         property.params.push(("VALUE".into(), "DATE".into()));
-        property.value = time.format("%Y%m%d").to_string();
+        property.value = clock::format_at(at, &Tz::UTC, "%Y%m%d")?;
     } else if model.value.trim().ends_with('Z') {
-        property.value = time.format("%Y%m%dT%H%M%SZ").to_string();
+        property.value = clock::format_at(at, &Tz::UTC, "%Y%m%dT%H%M%SZ")?;
     } else {
-        let named = model.param("TZID").and_then(|tzid| Some((tzid, tzid.parse::<Tz>().ok()?)));
-        property.value = time.with_timezone(&named.map_or(zone, |(_, zone)| zone)).format("%Y%m%dT%H%M%S").to_string();
+        let named = model.param("TZID").and_then(|tzid| Some((tzid, clock::zone(tzid)?)));
+        property.value = clock::format_at(at, named.as_ref().map_or(zone, |(_, zone)| zone), "%Y%m%dT%H%M%S")?;
         if let Some((tzid, _)) = named {
             property.params.push(("TZID".into(), tzid.to_owned()));
         }
@@ -905,7 +930,7 @@ fn stamp_like(model: &Property, name: &str, at: i64, zone: Tz) -> Option<Propert
 }
 
 /// Removes one occurrence from a recurring event by excluding its date from the series.
-pub fn exclude_occurrence(existing: &str, occurrence_start: i64, zone: Tz) -> Result<String, String> {
+pub fn exclude_occurrence(existing: &str, occurrence_start: i64, zone: &Tz) -> Result<String, String> {
     let mut calendar = parse(existing)?;
     calendar.children.retain(|c| c.prop("RECURRENCE-ID").and_then(|p| moment_in(p, zone)).is_none_or(|id| id.at != occurrence_start));
     let event = calendar.children.iter_mut().find(|c| c.name == "VEVENT" && c.prop("RECURRENCE-ID").is_none()).ok_or("the object has no event")?;
@@ -917,7 +942,7 @@ pub fn exclude_occurrence(existing: &str, occurrence_start: i64, zone: Tz) -> Re
 
 /// Changes one occurrence of a recurring event, leaving the rest of the series as it is: the
 /// occurrence gets a component of its own that overrides what the rule says.
-pub fn override_occurrence(existing: &str, recurrence_id: i64, input: &EventInput, zone: Tz) -> Result<String, String> {
+pub fn override_occurrence(existing: &str, recurrence_id: i64, input: &EventInput, zone: &Tz) -> Result<String, String> {
     let mut calendar = parse(existing)?;
     let main = calendar.children[main_event(&calendar).ok_or("the object has no editable event")?].clone();
     let model = main.prop("DTSTART").ok_or("the event has no start")?;
@@ -956,18 +981,20 @@ pub struct TodoInput {
     pub completed: bool,
 }
 
-pub fn describe_todo(text: &str, zone: Tz) -> Option<TodoInput> {
+/// The day a due time falls on: the date itself for a DATE, otherwise the day in `zone`.
+fn due_day(due: Moment, zone: &Tz) -> Option<String> {
+    if due.all_day { clock::format_at(due.at, &Tz::UTC, "%Y-%m-%d") } else { clock::format_at(due.at, zone, "%Y-%m-%d") }
+}
+
+pub fn describe_todo(text: &str, zone: &Tz) -> Option<TodoInput> {
     let calendar = parse(text).ok()?;
     let todo = calendar.children.iter().find(|c| c.name == "VTODO" && c.prop("RECURRENCE-ID").is_none())?;
-    let due = todo.prop("DUE").and_then(|p| moment_in(p, zone)).and_then(|due| {
-        let at = Utc.timestamp_opt(due.at, 0).single()?;
-        Some(if due.all_day { at.format("%Y-%m-%d").to_string() } else { at.with_timezone(&zone).format("%Y-%m-%d").to_string() })
-    });
+    let due = todo.prop("DUE").and_then(|p| moment_in(p, zone)).and_then(|due| due_day(due, zone));
     let done = todo.value("STATUS").is_some_and(|status| status.trim().eq_ignore_ascii_case("COMPLETED")) || todo.prop("COMPLETED").is_some();
     Some(TodoInput { summary: text_of(todo, "SUMMARY", 300), description: text_of(todo, "DESCRIPTION", 20_000), due: due.unwrap_or_default(), completed: done })
 }
 
-fn apply_todo(todo: &mut Component, input: &TodoInput, zone: Tz) -> Result<(), String> {
+fn apply_todo(todo: &mut Component, input: &TodoInput, zone: &Tz) -> Result<(), String> {
     let summary: String = input.summary.trim().chars().filter(|c| !c.is_control()).take(300).collect();
     if summary.is_empty() {
         return Err("the task needs a title".into());
@@ -978,16 +1005,13 @@ fn apply_todo(todo: &mut Component, input: &TodoInput, zone: Tz) -> Result<(), S
     todo.set(Some(Property::new("SUMMARY", escape_text(&summary))), "SUMMARY");
     todo.set((!input.description.trim().is_empty()).then(|| Property::new("DESCRIPTION", escape_text(input.description.trim()))), "DESCRIPTION");
     // A due time set by a calendar program is kept as long as the day stays the same.
-    let current = todo.prop("DUE").and_then(|p| moment_in(p, zone)).and_then(|due| {
-        let at = Utc.timestamp_opt(due.at, 0).single()?;
-        Some(if due.all_day { at.format("%Y-%m-%d").to_string() } else { at.with_timezone(&zone).format("%Y-%m-%d").to_string() })
-    });
+    let current = todo.prop("DUE").and_then(|p| moment_in(p, zone)).and_then(|due| due_day(due, zone));
     if current.as_deref().unwrap_or("") != input.due.trim() {
         let due = match input.due.trim() {
             "" => None,
             day => {
-                let date = NaiveDate::parse_from_str(day, "%Y-%m-%d").map_err(|_| "invalid due date")?;
-                Some(Property { name: "DUE".into(), params: vec![("VALUE".into(), "DATE".into())], value: date.format("%Y%m%d").to_string() })
+                let date = clock::iso_date(day).ok_or("invalid due date")?;
+                Some(Property { name: "DUE".into(), params: vec![("VALUE".into(), "DATE".into())], value: date.strftime("%Y%m%d").to_string() })
             }
         };
         todo.set(due, "DUE");
@@ -1005,7 +1029,7 @@ fn apply_todo(todo: &mut Component, input: &TodoInput, zone: Tz) -> Result<(), S
 
 pub fn build_todo(uid: &str, input: &TodoInput) -> Result<String, String> {
     let mut todo = Component { name: "VTODO".into(), props: vec![Property::new("UID", uid), Property::new("SEQUENCE", "0")], children: Vec::new() };
-    apply_todo(&mut todo, input, Tz::UTC)?;
+    apply_todo(&mut todo, input, &Tz::UTC)?;
     let calendar = Component {
         name: "VCALENDAR".into(),
         props: vec![Property::new("VERSION", "2.0"), Property::new("PRODID", "-//unoMail//Calendar//EN"), Property::new("CALSCALE", "GREGORIAN")],
@@ -1014,7 +1038,7 @@ pub fn build_todo(uid: &str, input: &TodoInput) -> Result<String, String> {
     Ok(calendar.serialize())
 }
 
-pub fn update_todo(existing: &str, input: &TodoInput, zone: Tz) -> Result<String, String> {
+pub fn update_todo(existing: &str, input: &TodoInput, zone: &Tz) -> Result<String, String> {
     let mut calendar = parse(existing)?;
     let todo = calendar.children.iter_mut().find(|c| c.name == "VTODO" && c.prop("RECURRENCE-ID").is_none()).ok_or("the object has no task")?;
     apply_todo(todo, input, zone)?;
@@ -1065,11 +1089,11 @@ mod tests {
 
     // Most tests do not care about floating times: read them as UTC.
     fn inspect(text: &str) -> Result<ObjectInfo, String> {
-        super::inspect(text, Tz::UTC)
+        super::inspect(text, &Tz::UTC)
     }
 
     fn occurrences(text: &str, from: i64, to: i64) -> Vec<Occurrence> {
-        super::occurrences(text, from, to, Tz::UTC)
+        super::occurrences(text, from, to, &Tz::UTC)
     }
 
     fn build_event(uid: &str, input: &EventInput) -> Result<String, String> {
@@ -1083,7 +1107,7 @@ mod tests {
     const ME: Organizer<'static> = Organizer { email: "bob@example.org", name: "Bob Example" };
 
     fn at(text: &str) -> i64 {
-        NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M").unwrap().and_utc().timestamp()
+        clock::utc_seconds(DateTime::strptime("%Y-%m-%d %H:%M", text).unwrap()).unwrap()
     }
 
     const MEETING: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//EN\r\nBEGIN:VEVENT\r\nUID:meeting-1@example.org\r\nDTSTAMP:20261001T000000Z\r\n\
@@ -1193,7 +1217,7 @@ DESCRIPTION:Agenda:\\n- budget\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT1
         assert_eq!(occurrences(&broken, at("2026-10-01 00:00"), at("2026-12-01 00:00")).len(), 1);
         // An endless daily series is cut off rather than expanded forever.
         let endless = MEETING.replace("SUMMARY:", "RRULE:FREQ=DAILY\r\nSUMMARY:");
-        assert_eq!(occurrences(&endless, at("2026-01-01 00:00"), at("2100-01-01 00:00")).len(), MAX_OCCURRENCES as usize);
+        assert_eq!(occurrences(&endless, at("2026-01-01 00:00"), at("2100-01-01 00:00")).len(), MAX_OCCURRENCES);
     }
 
     fn input() -> EventInput {
@@ -1245,7 +1269,7 @@ DESCRIPTION:Agenda:\\n- budget\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT1
 
         // Removing one occurrence of a series.
         let weekly = MEETING.replace("SUMMARY:", "RRULE:FREQ=WEEKLY;COUNT=3\r\nSUMMARY:");
-        let without = exclude_occurrence(&weekly, at("2026-10-20 08:00"), Tz::UTC).unwrap();
+        let without = exclude_occurrence(&weekly, at("2026-10-20 08:00"), &Tz::UTC).unwrap();
         assert!(without.contains("EXDATE;TZID=Europe/Warsaw:20261020T100000\r\n"), "written like the start of the series");
         assert_eq!(occurrences(&without, at("2026-10-01 00:00"), at("2026-12-01 00:00")).iter().map(|o| o.start).collect::<Vec<_>>(), [at("2026-10-13 08:00"), at("2026-10-27 09:00")]);
     }
@@ -1278,22 +1302,22 @@ BEGIN:VTIMEZONE\nTZID:Europe/Warsaw\nEND:VTIMEZONE\nBEGIN:VEVENT\nUID:b\nRECURRE
     #[test]
     fn times_without_a_zone_are_wall_clock_times_of_the_reader() {
         let floating = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:f1\nDTSTART:20261013T100000\nDTEND:20261013T110000\nRRULE:FREQ=WEEKLY;COUNT=3\nEXDATE:20261020T100000\nSUMMARY:Ten o'clock\nEND:VEVENT\nEND:VCALENDAR\n";
-        let warsaw: Tz = "Europe/Warsaw".parse().unwrap();
-        let new_york: Tz = "America/New_York".parse().unwrap();
+        let warsaw = clock::zone("Europe/Warsaw").unwrap();
+        let new_york = clock::zone("America/New_York").unwrap();
         // Across the end of summer time the event stays at ten on the reader's clock.
-        assert_eq!(super::occurrences(floating, 0, i64::MAX / 4, warsaw).iter().map(|o| o.start).collect::<Vec<_>>(), [at("2026-10-13 08:00"), at("2026-10-27 09:00")]);
-        assert_eq!(super::occurrences(floating, 0, i64::MAX / 4, new_york).iter().map(|o| o.start).collect::<Vec<_>>(), [at("2026-10-13 14:00"), at("2026-10-27 14:00")]);
+        assert_eq!(super::occurrences(floating, 0, i64::MAX / 4, &warsaw).iter().map(|o| o.start).collect::<Vec<_>>(), [at("2026-10-13 08:00"), at("2026-10-27 09:00")]);
+        assert_eq!(super::occurrences(floating, 0, i64::MAX / 4, &new_york).iter().map(|o| o.start).collect::<Vec<_>>(), [at("2026-10-13 14:00"), at("2026-10-27 14:00")]);
         assert_eq!(occurrences(floating, 0, i64::MAX / 4)[0].start, at("2026-10-13 10:00"));
-        assert_eq!(super::inspect(floating, warsaw).unwrap().first_start, Some(at("2026-10-13 08:00")));
-        let described = describe_event(floating, warsaw, None).unwrap();
+        assert_eq!(super::inspect(floating, &warsaw).unwrap().first_start, Some(at("2026-10-13 08:00")));
+        let described = describe_event(floating, &warsaw, None).unwrap();
         assert_eq!((described.start.as_str(), described.timezone.as_str()), ("2026-10-13T10:00", "Europe/Warsaw"));
         // Excluding and overriding an occurrence write floating times again.
-        let without = exclude_occurrence(floating, at("2026-10-13 08:00"), warsaw).unwrap();
+        let without = exclude_occurrence(floating, at("2026-10-13 08:00"), &warsaw).unwrap();
         assert!(without.contains("EXDATE:20261013T100000\r\n"), "{without}");
-        assert_eq!(super::occurrences(&without, 0, i64::MAX / 4, warsaw).len(), 1);
+        assert_eq!(super::occurrences(&without, 0, i64::MAX / 4, &warsaw).len(), 1);
         // A zone the server does not know is treated the same way.
         let outlook = floating.replace("DTSTART:", "DTSTART;TZID=Central European Standard Time:");
-        assert_eq!(super::occurrences(&outlook, 0, i64::MAX / 4, warsaw)[0].start, at("2026-10-13 08:00"));
+        assert_eq!(super::occurrences(&outlook, 0, i64::MAX / 4, &warsaw)[0].start, at("2026-10-13 08:00"));
     }
 
     #[test]
@@ -1307,7 +1331,7 @@ BEGIN:VTIMEZONE\nTZID:Europe/Warsaw\nEND:VTIMEZONE\nBEGIN:VEVENT\nUID:b\nRECURRE
         let seen = occurrences(&built, 0, i64::MAX / 4);
         assert_eq!(seen[0].alarms, [at("2026-10-14 10:00")], "half an hour before 12:30 in Warsaw");
         assert_eq!(seen[0].organizer, "bob@example.org");
-        let described = describe_event(&built, Tz::UTC, None).unwrap();
+        let described = describe_event(&built, &Tz::UTC, None).unwrap();
         assert_eq!((described.attendees.clone(), described.reminder), (vec!["carol@example.org".to_owned(), "dan@remote.example".to_owned()], Some(Some(30))));
         assert_eq!(described, EventInput { attendees: described.attendees.clone(), ..invited.clone() }, "the editor gets back what was entered");
 
@@ -1330,7 +1354,7 @@ BEGIN:VTIMEZONE\nTZID:Europe/Warsaw\nEND:VTIMEZONE\nBEGIN:VEVENT\nUID:b\nRECURRE
         // Alarms of calendar programs that the editor cannot express are left alone.
         let fancy = MEETING.replace("TRIGGER:-PT15M", "TRIGGER;VALUE=DATE-TIME:20261013T070000Z");
         assert_eq!(occurrences(&fancy, 0, i64::MAX / 4)[0].alarms, [at("2026-10-13 07:00")]);
-        let kept = update_event(&fancy, &describe_event(&fancy, Tz::UTC, None).unwrap()).unwrap();
+        let kept = update_event(&fancy, &describe_event(&fancy, &Tz::UTC, None).unwrap()).unwrap();
         assert!(kept.contains("TRIGGER;VALUE=DATE-TIME:20261013T070000Z"));
         // A client that says nothing about reminders changes none; an explicit "none" removes them.
         let silent: EventInput = serde_json::from_str(r#"{"summary":"S","start":"2026-10-13T10:00","end":"2026-10-13T11:00","timezone":"UTC"}"#).unwrap();
@@ -1354,10 +1378,10 @@ BEGIN:VTIMEZONE\nTZID:Europe/Warsaw\nEND:VTIMEZONE\nBEGIN:VEVENT\nUID:b\nRECURRE
     fn one_occurrence_of_a_series_can_be_changed() {
         let weekly = MEETING.replace("SUMMARY:", "RRULE:FREQ=WEEKLY;COUNT=3\r\nSUMMARY:");
         let second = at("2026-10-20 08:00");
-        let shown = describe_event(&weekly, Tz::UTC, Some(second)).unwrap();
+        let shown = describe_event(&weekly, &Tz::UTC, Some(second)).unwrap();
         assert_eq!((shown.start.as_str(), shown.end.as_str(), shown.rrule.as_str()), ("2026-10-20T10:00", "2026-10-20T11:30", ""));
 
-        let changed = override_occurrence(&weekly, second, &EventInput { summary: "Planning (moved)".into(), start: "2026-10-21T15:00".into(), end: "2026-10-21T16:00".into(), ..shown.clone() }, Tz::UTC).unwrap();
+        let changed = override_occurrence(&weekly, second, &EventInput { summary: "Planning (moved)".into(), start: "2026-10-21T15:00".into(), end: "2026-10-21T16:00".into(), ..shown.clone() }, &Tz::UTC).unwrap();
         assert!(changed.contains("RECURRENCE-ID;TZID=Europe/Warsaw:20261020T100000\r\n"), "{changed}");
         assert_eq!(changed.matches("RRULE").count(), 1, "the override does not repeat");
         let list = occurrences(&changed, 0, i64::MAX / 4);
@@ -1367,17 +1391,17 @@ BEGIN:VTIMEZONE\nTZID:Europe/Warsaw\nEND:VTIMEZONE\nBEGIN:VEVENT\nUID:b\nRECURRE
         assert!(inspect(&changed).is_ok());
 
         // Changing it again replaces the override; the editor sees the changed values.
-        assert_eq!(describe_event(&changed, Tz::UTC, Some(second)).unwrap().summary, "Planning (moved)");
-        let again = override_occurrence(&changed, second, &EventInput { summary: "Third version".into(), ..shown.clone() }, Tz::UTC).unwrap();
+        assert_eq!(describe_event(&changed, &Tz::UTC, Some(second)).unwrap().summary, "Planning (moved)");
+        let again = override_occurrence(&changed, second, &EventInput { summary: "Third version".into(), ..shown.clone() }, &Tz::UTC).unwrap();
         assert_eq!(again.matches("BEGIN:VEVENT").count(), 2);
         assert_eq!(occurrences(&again, 0, i64::MAX / 4)[1].summary, "Third version");
         // Deleting the changed occurrence removes the override and excludes the date.
-        let gone = exclude_occurrence(&again, second, Tz::UTC).unwrap();
+        let gone = exclude_occurrence(&again, second, &Tz::UTC).unwrap();
         assert_eq!(occurrences(&gone, 0, i64::MAX / 4).len(), 2);
         assert_eq!(gone.matches("BEGIN:VEVENT").count(), 1);
 
-        assert!(override_occurrence(&weekly, at("2026-10-21 08:00"), &shown, Tz::UTC).is_err(), "not an occurrence of the series");
-        assert!(override_occurrence(MEETING, at("2026-10-14 08:00"), &shown, Tz::UTC).is_err());
+        assert!(override_occurrence(&weekly, at("2026-10-21 08:00"), &shown, &Tz::UTC).is_err(), "not an occurrence of the series");
+        assert!(override_occurrence(MEETING, at("2026-10-14 08:00"), &shown, &Tz::UTC).is_err());
     }
 
     #[test]
@@ -1385,24 +1409,24 @@ BEGIN:VTIMEZONE\nTZID:Europe/Warsaw\nEND:VTIMEZONE\nBEGIN:VEVENT\nUID:b\nRECURRE
         let built = build_todo("t1", &TodoInput { summary: "Pay the invoice".into(), description: "Before the trip".into(), due: "2026-10-20".into(), completed: false }).unwrap();
         assert!(built.contains("BEGIN:VTODO") && built.contains("DUE;VALUE=DATE:20261020\r\n") && !built.contains("COMPLETED"));
         assert_eq!(inspect(&built).unwrap().component, "VTODO");
-        let described = describe_todo(&built, Tz::UTC).unwrap();
+        let described = describe_todo(&built, &Tz::UTC).unwrap();
         assert_eq!(described, TodoInput { summary: "Pay the invoice".into(), description: "Before the trip".into(), due: "2026-10-20".into(), completed: false });
 
-        let done = update_todo(&built, &TodoInput { completed: true, ..described.clone() }, Tz::UTC).unwrap();
+        let done = update_todo(&built, &TodoInput { completed: true, ..described.clone() }, &Tz::UTC).unwrap();
         assert!(done.contains("STATUS:COMPLETED\r\n") && done.contains("PERCENT-COMPLETE:100\r\n") && done.contains("\r\nCOMPLETED:"));
-        assert!(describe_todo(&done, Tz::UTC).unwrap().completed);
-        let reopened = update_todo(&done, &TodoInput { due: String::new(), ..described.clone() }, Tz::UTC).unwrap();
+        assert!(describe_todo(&done, &Tz::UTC).unwrap().completed);
+        let reopened = update_todo(&done, &TodoInput { due: String::new(), ..described.clone() }, &Tz::UTC).unwrap();
         assert!(reopened.contains("STATUS:NEEDS-ACTION") && !reopened.contains("\r\nCOMPLETED:") && !reopened.contains("DUE"));
 
         // A due time from a calendar program survives edits that keep the day.
         let phone = "BEGIN:VCALENDAR\nBEGIN:VTODO\nUID:t2\nSUMMARY:Call\nDUE;TZID=Europe/Warsaw:20261020T170000\nBEGIN:VALARM\nACTION:DISPLAY\nTRIGGER:-PT1H\nEND:VALARM\nEND:VTODO\nEND:VCALENDAR\n";
-        let warsaw: Tz = "Europe/Warsaw".parse().unwrap();
-        assert_eq!(describe_todo(phone, warsaw).unwrap().due, "2026-10-20");
-        let renamed = update_todo(phone, &TodoInput { summary: "Call back".into(), due: "2026-10-20".into(), ..Default::default() }, warsaw).unwrap();
+        let warsaw = clock::zone("Europe/Warsaw").unwrap();
+        assert_eq!(describe_todo(phone, &warsaw).unwrap().due, "2026-10-20");
+        let renamed = update_todo(phone, &TodoInput { summary: "Call back".into(), due: "2026-10-20".into(), ..Default::default() }, &warsaw).unwrap();
         assert!(renamed.contains("DUE;TZID=Europe/Warsaw:20261020T170000") && renamed.contains("BEGIN:VALARM") && renamed.contains("SUMMARY:Call back"));
         for bad in [TodoInput { summary: " ".into(), ..Default::default() }, TodoInput { summary: "x".into(), due: "soon".into(), ..Default::default() }] {
             assert!(build_todo("x", &bad).is_err());
         }
-        assert!(update_todo(MEETING, &described, Tz::UTC).is_err(), "an event is not a task");
+        assert!(update_todo(MEETING, &described, &Tz::UTC).is_err(), "an event is not a task");
     }
 }

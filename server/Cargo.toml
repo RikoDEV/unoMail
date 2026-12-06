@@ -21,13 +21,12 @@ axum-extra = { version = "0.12.6", features = ["cookie", "typed-header"] }
 base64 = "0.23.1"
 bytes = "1.12.1"
 cbc = { version = "0.2.1", features = ["alloc"] }
-chrono = { version = "0.4.45", default-features = false, features = ["std"] }
-chrono-tz = "0.10.4"
 cms = { version = "0.2.3", features = ["builder"] }
 der = "0.7.10"
 flate2 = "1.1.10"
 futures-util = "0.3.34"
 hashify = "0.3"
+jiff = { version = "1.1.0", default-features = false, features = ["std", "tzdb-bundle-always"] }
 hex = "0.4.3"
 hickory-resolver = "0.26.3"
 http-body-util = "0.1.5"
@@ -47,10 +46,10 @@ pgp = { version = "0.21.0", default-features = false }
 quick-xml = "0.42.0"
 rand = "0.8.6"
 rcgen = "0.14.10"
+occur = "0.1.1"
 regex = "1.13.1"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "query", "form", "rustls-no-provider"] }
 ring = "0.17.14"
-rrule = "0.14.0"
 rsa = { version = "0.9.10", features = ["sha2"] }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 rustls-pki-types = { version = "1.15.1", features = ["std"] }

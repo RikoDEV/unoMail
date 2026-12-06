@@ -45,7 +45,7 @@ impl Dav {
 }
 
 fn at(text: &str) -> i64 {
-    chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M").unwrap().and_utc().timestamp()
+    jiff::civil::DateTime::strptime("%Y-%m-%d %H:%M", text).unwrap().to_zoned_datetime(jiff::tz::TimeZone::UTC).unwrap().timestamp().as_second()
 }
 
 fn window(from: &str, to: &str) -> String {

@@ -543,8 +543,8 @@ async fn propfind(state: &AppState, account: &Account, hrefs: &Hrefs, resource: 
 }
 
 /// The busy times of a calendar as a `VFREEBUSY` component (RFC 4791, section 7.10).
-async fn free_busy(state: &AppState, calendar: &Calendar, from: i64, to: i64, zone: chrono_tz::Tz) -> Result<Response, Response> {
-    let stamp = |at: i64| chrono::DateTime::from_timestamp(at, 0).map(|t| t.format("%Y%m%dT%H%M%SZ").to_string()).unwrap_or_default();
+async fn free_busy(state: &AppState, calendar: &Calendar, from: i64, to: i64, zone: &super::clock::Tz) -> Result<Response, Response> {
+    let stamp = |at: i64| super::clock::format_at(at, &super::clock::Tz::UTC, "%Y%m%dT%H%M%SZ").unwrap_or_default();
     let busy = store::busy(&state.db, std::slice::from_ref(calendar), from, to, zone).await.map_err(internal)?;
     let mut props = vec![ical::Property::new("DTSTAMP", stamp(crate::util::now())), ical::Property::new("DTSTART", stamp(from)), ical::Property::new("DTEND", stamp(to))];
     props.extend(busy.iter().map(|(start, end)| ical::Property { name: "FREEBUSY".into(), params: vec![("FBTYPE".into(), "BUSY".into())], value: format!("{}/{}", stamp(*start), stamp(*end)) }));
@@ -568,7 +568,7 @@ async fn report(state: &AppState, account: &Account, hrefs: &Hrefs, calendar: &A
             if to <= from || to - from > 366 * 86400 {
                 return Err(status(StatusCode::BAD_REQUEST));
             }
-            return free_busy(state, calendar, from, to, zone).await;
+            return free_busy(state, calendar, from, to, &zone).await;
         }
         "calendar-multiget" => {
             for href in &query.hrefs {
@@ -585,7 +585,7 @@ async fn report(state: &AppState, account: &Account, hrefs: &Hrefs, calendar: &A
                     let (from, to) = (bound(start, i64::MIN / 2), bound(end, i64::MAX / 2));
                     let candidates = store::in_range(&state.db, calendar.id, from, to, query.component.as_deref()).await.map_err(internal)?;
                     // The index is coarse for recurring events; confirm with the real expansion.
-                    candidates.into_iter().filter(|object| object.component != "VEVENT" || !ical::occurrences(&object.data, from, to, zone).is_empty()).collect()
+                    candidates.into_iter().filter(|object| object.component != "VEVENT" || !ical::occurrences(&object.data, from, to, &zone).is_empty()).collect()
                 }
                 None => store::objects(&state.db, calendar.id).await.map_err(internal)?.into_iter().filter(|object| query.component.as_deref().is_none_or(|c| c == object.component)).collect::<Vec<_>>(),
             };

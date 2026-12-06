@@ -8,7 +8,7 @@ use axum::{
     http::{HeaderValue, header},
     response::{IntoResponse, Response},
 };
-use chrono_tz::Tz;
+use crate::calendar::clock::Tz;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -71,7 +71,7 @@ fn percent(segment: &str) -> String {
 /// Mails what a change means for guests or the organizer; returns what could not be sent.
 async fn notify(state: &AppState, session: &Session, owner: &Account, before: Option<&str>, after: Option<&str>) -> Vec<String> {
     let zone = store::zone_of(&state.db, owner.id).await;
-    let messages = scheduling::messages(owner, before, after, zone);
+    let messages = scheduling::messages(owner, before, after, &zone);
     scheduling::send(state, owner, &session.account, &messages, session.ip).await
 }
 
@@ -97,7 +97,7 @@ pub async fn list(State(state): State<AppState>, session: Session) -> JsonResult
         // What a calendar program needs: the server address finds everything else by itself.
         "caldav": { "server": format!("{base}/dav/"), "home": format!("{base}/dav/calendars/{address}/"), "username": session.account.email },
         "carddav": { "server": format!("{base}/dav/"), "addressbook": format!("{base}/dav/addressbooks/{address}/contacts/") },
-        "timezone": store::zone_of(&state.db, session.account.id).await.name(),
+        "timezone": crate::calendar::clock::name(&store::zone_of(&state.db, session.account.id).await),
     })))
 }
 
@@ -211,7 +211,7 @@ pub async fn events(State(state): State<AppState>, session: Session, Query(windo
     for access in store::accessible(&state.db, &session.account).await? {
         for object in store::in_range(&state.db, access.calendar.id, window.from, window.to, Some("VEVENT")).await? {
             let recurring = object.data.contains("RRULE") || object.data.contains("RDATE");
-            for occurrence in ical::occurrences(&object.data, window.from, window.to, zone) {
+            for occurrence in ical::occurrences(&object.data, window.from, window.to, &zone) {
                 out.push(json!({
                     "id": object.id,
                     "calendar_id": access.calendar.id,
@@ -244,7 +244,7 @@ pub async fn event(State(state): State<AppState>, session: Session, Path((id, ob
     let access = access_of(&state, &session, id, false).await?;
     let object = object_of(&state, &access, object_id).await?;
     let zone = store::zone_of(&state.db, session.account.id).await;
-    let details = ical::describe_event(&object.data, zone, query.occurrence).ok_or_else(|| ApiError::bad("this entry cannot be edited here"))?;
+    let details = ical::describe_event(&object.data, &zone, query.occurrence).ok_or_else(|| ApiError::bad("this entry cannot be edited here"))?;
     Ok(Json(json!({ "id": object.id, "calendar_id": access.calendar.id, "event": details })))
 }
 
@@ -276,7 +276,7 @@ pub async fn event_update(State(state): State<AppState>, session: Session, Path(
     let zone = store::zone_of(&state.db, session.account.id).await;
     let organizer = ical::Organizer { email: &owner.email, name: &owner.display_name };
     let data = match input.occurrence {
-        Some(occurrence) => ical::override_occurrence(&object.data, occurrence, &input.event, zone),
+        Some(occurrence) => ical::override_occurrence(&object.data, occurrence, &input.event, &zone),
         None => ical::update_event(&object.data, &input.event, Some(&organizer)),
     }
     .map_err(ApiError::bad)?;
@@ -306,7 +306,7 @@ pub async fn event_delete(State(state): State<AppState>, session: Session, Path(
     let zone = store::zone_of(&state.db, session.account.id).await;
     let after = match removal.occurrence {
         Some(occurrence) => {
-            let data = ical::exclude_occurrence(&object.data, occurrence, zone).map_err(ApiError::bad)?;
+            let data = ical::exclude_occurrence(&object.data, occurrence, &zone).map_err(ApiError::bad)?;
             store::put_object(&state.db, &access.calendar, &object.name, &data).await?;
             Some(data)
         }
@@ -326,7 +326,7 @@ pub async fn tasks(State(state): State<AppState>, session: Session) -> JsonResul
     let mut out = Vec::new();
     for access in store::accessible(&state.db, &session.account).await? {
         for object in store::objects(&state.db, access.calendar.id).await?.into_iter().filter(|object| object.component == "VTODO") {
-            if let Some(task) = ical::describe_todo(&object.data, zone) {
+            if let Some(task) = ical::describe_todo(&object.data, &zone) {
                 out.push(json!({ "id": object.id, "calendar_id": access.calendar.id, "summary": task.summary, "description": task.description, "due": task.due, "completed": task.completed }));
             }
         }
@@ -348,7 +348,7 @@ pub async fn task_update(State(state): State<AppState>, session: Session, Path((
     let access = access_of(&state, &session, id, true).await?;
     let object = object_of(&state, &access, object_id).await?;
     let zone = store::zone_of(&state.db, session.account.id).await;
-    let data = ical::update_todo(&object.data, &input, zone).map_err(ApiError::bad)?;
+    let data = ical::update_todo(&object.data, &input, &zone).map_err(ApiError::bad)?;
     store::put_object(&state.db, &access.calendar, &object.name, &data).await?;
     Ok(Json(json!({ "ok": true })))
 }
@@ -364,7 +364,7 @@ pub async fn reminders(State(state): State<AppState>, session: Session, Query(wi
     let mut out = Vec::new();
     for access in store::accessible(&state.db, &session.account).await?.into_iter().filter(|access| !access.shared) {
         for object in store::in_range(&state.db, access.calendar.id, from, to, Some("VEVENT")).await?.into_iter().filter(|object| object.data.contains("VALARM")) {
-            for occurrence in ical::occurrences(&object.data, from, to, zone) {
+            for occurrence in ical::occurrences(&object.data, from, to, &zone) {
                 for at in occurrence.alarms.iter().filter(|at| (window.from..window.to).contains(*at)) {
                     out.push(json!({ "id": object.id, "calendar_id": access.calendar.id, "at": at, "start": occurrence.start, "all_day": occurrence.all_day, "summary": occurrence.summary, "location": occurrence.location }));
                 }
@@ -395,7 +395,7 @@ pub async fn freebusy(State(state): State<AppState>, session: Session, Query(que
             Some(account) => {
                 let calendars = store::list(&state.db, account.id).await?;
                 let zone = store::zone_of(&state.db, account.id).await;
-                let busy = store::busy(&state.db, &calendars, query.from, query.to, zone).await?;
+                let busy = store::busy(&state.db, &calendars, query.from, query.to, &zone).await?;
                 out.push(json!({ "email": address, "known": true, "busy": busy.iter().map(|(start, end)| json!({ "start": start, "end": end })).collect::<Vec<_>>() }));
             }
             None => out.push(json!({ "email": address, "known": false, "busy": [] })),
@@ -426,7 +426,7 @@ pub async fn invitation_inspect(State(state): State<AppState>, session: Session,
     let stored = store::object_by_uid(&state.db, session.account.id, &uid).await?;
     let me = &session.account.email;
     let status_in = |text: &str| ical::parse(text).ok().and_then(|calendar| ical::master(&calendar).map(ical::attendees)).and_then(|list| list.into_iter().find(|a| &a.email == me)).map(|a| a.status);
-    let first = ical::occurrences(&data, i64::MIN / 2, i64::MAX / 2, zone).into_iter().next();
+    let first = ical::occurrences(&data, i64::MIN / 2, i64::MAX / 2, &zone).into_iter().next();
     Ok(Json(json!({
         "method": method,
         "uid": uid,
@@ -542,7 +542,7 @@ pub async fn import(State(state): State<AppState>, session: Session, Path(id): P
     let existing = store::objects(&state.db, access.calendar.id).await?;
     let (mut imported, mut skipped) = (0, 0);
     for data in objects {
-        let Ok(info) = ical::inspect(&data, Tz::UTC) else {
+        let Ok(info) = ical::inspect(&data, &Tz::UTC) else {
             skipped += 1;
             continue;
         };

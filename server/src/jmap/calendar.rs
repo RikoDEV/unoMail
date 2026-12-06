@@ -7,8 +7,7 @@
 //! change only those properties; everything else a calendar program stored stays. Overridden
 //! occurrences of a series are kept but not shown, and to-dos are left to CalDAV.
 
-use chrono::{NaiveDate, NaiveDateTime, TimeZone};
-use chrono_tz::Tz;
+use crate::calendar::clock::{self, Tz};
 use serde_json::{Map, Value, json};
 
 use super::{
@@ -196,7 +195,7 @@ pub fn format_duration(secs: i64) -> String {
 
 /// `RRULE` text into a JSCalendar RecurrenceRule. Parts with no JSCalendar equivalent make
 /// the rule unrepresentable (`None`).
-pub fn rule_to_json(rule: &str, zone: Option<Tz>) -> Option<Value> {
+pub fn rule_to_json(rule: &str, zone: Option<&Tz>) -> Option<Value> {
     let mut out = Map::new();
     out.insert("@type".into(), json!("RecurrenceRule"));
     let numbers = |value: &str| value.split(',').map(|n| n.trim().parse::<i64>().ok()).collect::<Option<Vec<i64>>>();
@@ -209,17 +208,14 @@ pub fn rule_to_json(rule: &str, zone: Option<Tz>) -> Option<Value> {
             "WKST" => out.insert("firstDayOfWeek".into(), json!(value.to_ascii_lowercase())),
             "UNTIL" => {
                 let local = if let Some(date) = value.strip_suffix('Z') {
-                    let at = NaiveDateTime::parse_from_str(date, "%Y%m%dT%H%M%S").ok()?.and_utc();
-                    match zone {
-                        Some(zone) => at.with_timezone(&zone).naive_local(),
-                        None => at.naive_utc(),
-                    }
+                    let at = clock::utc_seconds(clock::compact_datetime(date)?)?;
+                    clock::local(at, zone.unwrap_or(&Tz::UTC))?
                 } else if value.len() == 8 {
-                    NaiveDate::parse_from_str(value, "%Y%m%d").ok()?.and_hms_opt(0, 0, 0)?
+                    clock::compact_date(value)?.at(0, 0, 0, 0)
                 } else {
-                    NaiveDateTime::parse_from_str(value, "%Y%m%dT%H%M%S").ok()?
+                    clock::compact_datetime(value)?
                 };
-                out.insert("until".into(), json!(local.format(LOCAL).to_string()))
+                out.insert("until".into(), json!(local.strftime(LOCAL).to_string()))
             }
             "BYDAY" => {
                 let mut days = Vec::new();
@@ -251,7 +247,7 @@ pub fn rule_to_json(rule: &str, zone: Option<Tz>) -> Option<Value> {
 
 /// A JSCalendar RecurrenceRule as `RRULE` text. `UNTIL` is given in UTC when the event has
 /// a time zone, as RFC 5545 requires.
-pub fn rule_from_json(rule: &Value, zone: Option<Tz>, all_day: bool) -> Result<String, String> {
+pub fn rule_from_json(rule: &Value, zone: Option<&Tz>, all_day: bool) -> Result<String, String> {
     let rule = rule.as_object().ok_or("a recurrence rule must be an object")?;
     let mut parts = Vec::new();
     let frequency = rule.get("frequency").and_then(Value::as_str).ok_or("a recurrence rule needs a frequency")?;
@@ -275,11 +271,11 @@ pub fn rule_from_json(rule: &Value, zone: Option<Tz>, all_day: bool) -> Result<S
             "count" => parts.push(format!("COUNT={}", value.as_u64().filter(|n| *n > 0).ok_or("invalid count")?)),
             "firstDayOfWeek" => parts.push(format!("WKST={}", weekday(value.as_str().ok_or("invalid firstDayOfWeek")?)?)),
             "until" => {
-                let local = NaiveDateTime::parse_from_str(value.as_str().ok_or("invalid until")?, LOCAL).map_err(|_| "invalid until")?;
+                let local = clock::iso_datetime(value.as_str().ok_or("invalid until")?).ok_or("invalid until")?;
                 parts.push(match zone {
-                    _ if all_day => format!("UNTIL={}", local.format("%Y%m%d")),
-                    Some(zone) => format!("UNTIL={}", zone.from_local_datetime(&local).earliest().ok_or("invalid until")?.naive_utc().format("%Y%m%dT%H%M%SZ")),
-                    None => format!("UNTIL={}", local.format("%Y%m%dT%H%M%S")),
+                    _ if all_day => format!("UNTIL={}", local.strftime("%Y%m%d")),
+                    Some(zone) => format!("UNTIL={}", clock::instant(local, zone).and_then(|at| clock::format_at(at, &Tz::UTC, "%Y%m%dT%H%M%SZ")).ok_or("invalid until")?),
+                    None => format!("UNTIL={}", local.strftime("%Y%m%dT%H%M%S")),
                 });
             }
             "byDay" => {
@@ -335,20 +331,20 @@ fn participant_id(email: &str) -> String {
 // --- Events ----------------------------------------------------------------------------------
 
 /// An event as JSCalendar, from its stored object.
-fn event_json(object: &Object, calendar_id: i64, zone: Tz) -> Option<Value> {
+fn event_json(object: &Object, calendar_id: i64, zone: &Tz) -> Option<Value> {
     let input = ical::describe_event(&object.data, zone, None)?;
     let parsed = ical::parse(&object.data).ok()?;
     let main = ical::master(&parsed)?;
     let (start, duration) = if input.all_day {
-        let first = NaiveDate::parse_from_str(&input.start, "%Y-%m-%d").ok()?;
-        let last = NaiveDate::parse_from_str(&input.end, "%Y-%m-%d").ok()?;
-        (first.and_hms_opt(0, 0, 0)?, format!("P{}D", (last - first).num_days() + 1))
+        let first = clock::iso_date(&input.start)?;
+        let last = clock::iso_date(&input.end)?;
+        (first.at(0, 0, 0, 0), format!("P{}D", clock::days_between(first, last) + 1))
     } else {
-        let first = NaiveDateTime::parse_from_str(&input.start, "%Y-%m-%dT%H:%M").ok()?;
-        let last = NaiveDateTime::parse_from_str(&input.end, "%Y-%m-%dT%H:%M").ok()?;
-        (first, format_duration((last - first).num_seconds()))
+        let first = clock::iso_datetime(&input.start)?;
+        let last = clock::iso_datetime(&input.end)?;
+        (first, format_duration(clock::utc_seconds(last)? - clock::utc_seconds(first)?))
     };
-    let event_zone: Option<Tz> = (!input.all_day).then(|| input.timezone.parse().ok()).flatten();
+    let event_zone: Option<Tz> = (!input.all_day).then(|| clock::zone(&input.timezone)).flatten();
     let mut event = json!({
         "@type": "Event",
         "id": format!("E{}", object.id),
@@ -356,9 +352,9 @@ fn event_json(object: &Object, calendar_id: i64, zone: Tz) -> Option<Value> {
         "uid": object.uid,
         "title": input.summary,
         "description": input.description,
-        "start": start.format(LOCAL).to_string(),
+        "start": start.strftime(LOCAL).to_string(),
         "duration": duration,
-        "timeZone": event_zone.map(|z| z.name().to_owned()),
+        "timeZone": event_zone.as_ref().map(|z| clock::name(z).to_owned()),
         "showWithoutTime": input.all_day,
         "isDraft": false,
         "sequence": main.value("SEQUENCE").and_then(|s| s.trim().parse::<u32>().ok()).unwrap_or(0),
@@ -375,7 +371,7 @@ fn event_json(object: &Object, calendar_id: i64, zone: Tz) -> Option<Value> {
     }
     if !input.rrule.is_empty() {
         // A rule JSCalendar cannot express is left out; the event still reads as a series start.
-        event["recurrenceRules"] = rule_to_json(&input.rrule, event_zone).map_or(Value::Null, |rule| json!([rule]));
+        event["recurrenceRules"] = rule_to_json(&input.rrule, event_zone.as_ref()).map_or(Value::Null, |rule| json!([rule]));
     }
     if let Some(minutes) = input.reminder.flatten() {
         event["alerts"] = json!({ "a1": { "@type": "Alert", "trigger": { "@type": "OffsetTrigger", "offset": format!("-{}", format_duration(minutes * 60)), "relativeTo": "start" }, "action": "display" } });
@@ -403,7 +399,7 @@ const EVENT_PASSIVE: [&str; 13] = ["@type", "id", "uid", "isDraft", "sequence", 
 
 /// The web client's model of an event from JSCalendar. `floating` is the zone used for an
 /// event without one.
-fn event_input(event: &Value, floating: Tz) -> Result<EventInput, Value> {
+fn event_input(event: &Value, floating: &Tz) -> Result<EventInput, Value> {
     let invalid = |property: &str, why: String| json!({ "type": "invalidProperties", "description": why, "properties": [property] });
     let map = event.as_object().ok_or_else(|| set_error("invalidProperties", "an event must be an object"))?;
     const KNOWN: [&str; 11] = ["calendarIds", "title", "description", "start", "duration", "timeZone", "showWithoutTime", "recurrenceRules", "locations", "participants", "alerts"];
@@ -411,29 +407,29 @@ fn event_input(event: &Value, floating: Tz) -> Result<EventInput, Value> {
         return Err(invalid(key, format!("{key} is not supported")));
     }
     let all_day = event["showWithoutTime"].as_bool().unwrap_or(false);
-    let start = NaiveDateTime::parse_from_str(event["start"].as_str().ok_or_else(|| invalid("start", "an event needs a start".into()))?, LOCAL).map_err(|_| invalid("start", "start must be a local date-time".into()))?;
+    let start = clock::iso_datetime(event["start"].as_str().ok_or_else(|| invalid("start", "an event needs a start".into()))?).ok_or_else(|| invalid("start", "start must be a local date-time".into()))?;
     let duration = match event.get("duration").and_then(Value::as_str) {
         Some(text) => ical::duration_secs(text).filter(|secs| *secs >= 0).ok_or_else(|| invalid("duration", "invalid duration".into()))?,
         None => 0,
     };
     let zone: Option<Tz> = match event.get("timeZone") {
         None | Some(Value::Null) => None,
-        Some(Value::String(name)) => Some(name.parse().map_err(|_| invalid("timeZone", "unknown time zone".into()))?),
+        Some(Value::String(name)) => Some(clock::zone(name).ok_or_else(|| invalid("timeZone", "unknown time zone".into()))?),
         Some(_) => return Err(invalid("timeZone", "timeZone must be a string".into())),
     };
     let out_of_range = || invalid("duration", "invalid duration".into());
     let (start_text, end_text) = if all_day {
         let days = ((duration + 86_399) / 86_400).max(1);
-        let last = start.date().checked_add_signed(chrono::TimeDelta::try_days(days - 1).ok_or_else(out_of_range)?).ok_or_else(out_of_range)?;
-        (start.format("%Y-%m-%d").to_string(), last.format("%Y-%m-%d").to_string())
+        let last = clock::add_days(start.date(), days - 1).ok_or_else(out_of_range)?;
+        (start.strftime("%Y-%m-%d").to_string(), last.strftime("%Y-%m-%d").to_string())
     } else {
-        let end = start.checked_add_signed(chrono::TimeDelta::try_seconds(duration).ok_or_else(out_of_range)?).ok_or_else(out_of_range)?;
-        (start.format(LOCAL).to_string(), end.format(LOCAL).to_string())
+        let end = clock::add_seconds(start, duration).ok_or_else(out_of_range)?;
+        (start.strftime(LOCAL).to_string(), end.strftime(LOCAL).to_string())
     };
     let rrule = match event.get("recurrenceRules") {
         None | Some(Value::Null) => String::new(),
         Some(Value::Array(rules)) if rules.is_empty() => String::new(),
-        Some(Value::Array(rules)) if rules.len() == 1 => rule_from_json(&rules[0], zone.or(Some(floating)), all_day).map_err(|why| invalid("recurrenceRules", why))?,
+        Some(Value::Array(rules)) if rules.len() == 1 => rule_from_json(&rules[0], zone.as_ref().or(Some(floating)), all_day).map_err(|why| invalid("recurrenceRules", why))?,
         Some(_) => return Err(invalid("recurrenceRules", "one recurrence rule at most".into())),
     };
     let location = match event.get("locations").and_then(Value::as_object) {
@@ -468,7 +464,7 @@ fn event_input(event: &Value, floating: Tz) -> Result<EventInput, Value> {
         start: start_text,
         end: end_text,
         all_day,
-        timezone: zone.unwrap_or(floating).name().to_owned(),
+        timezone: clock::name(zone.as_ref().unwrap_or(floating)).to_owned(),
         rrule,
         attendees,
         reminder: Some(reminder),
@@ -514,7 +510,7 @@ pub async fn event_get(ctx: &mut Context<'_>, args: &Map<String, Value>) -> Meth
             }
             for calendar in store::list(&ctx.app.db, ctx.account.id).await? {
                 for object in store::objects(&ctx.app.db, calendar.id).await?.iter().filter(|o| o.component == "VEVENT") {
-                    if let Some(event) = event_json(object, calendar.id, zone) {
+                    if let Some(event) = event_json(object, calendar.id, &zone) {
                         list.push(objects::select(event, args));
                     }
                 }
@@ -522,7 +518,7 @@ pub async fn event_get(ctx: &mut Context<'_>, args: &Map<String, Value>) -> Meth
         }
         Some(ids) => {
             for id in ids {
-                match find_event(ctx, &id).await?.and_then(|(calendar, object)| event_json(&object, calendar.id, zone)) {
+                match find_event(ctx, &id).await?.and_then(|(calendar, object)| event_json(&object, calendar.id, &zone)) {
                     Some(event) => list.push(objects::select(event, args)),
                     None => not_found.push(id),
                 }
@@ -631,7 +627,7 @@ async fn schedule(ctx: &Context<'_>, send: bool, before: Option<&str>, after: Op
         return;
     }
     let zone = store::zone_of(&ctx.app.db, ctx.account.id).await;
-    let messages = scheduling::messages(ctx.account, before, after, zone);
+    let messages = scheduling::messages(ctx.account, before, after, &zone);
     for problem in scheduling::send(ctx.app, ctx.account, ctx.account, &messages, ctx.ip).await {
         tracing::info!(problem, "a scheduling message was not sent");
     }
@@ -654,7 +650,7 @@ pub async fn event_set(ctx: &mut Context<'_>, args: &Map<String, Value>) -> Meth
     for (creation_id, event) in args.get("create").and_then(Value::as_object).into_iter().flatten() {
         let outcome = async {
             let calendar = target_calendar(ctx, event).await?;
-            let input = event_input(event, zone)?;
+            let input = event_input(event, &zone)?;
             let uid = match event.get("uid").and_then(Value::as_str) {
                 Some(uid) if uid.is_empty() || uid.len() > 255 || uid.chars().any(char::is_control) => return Err(json!({ "type": "invalidProperties", "description": "invalid uid", "properties": ["uid"] })),
                 Some(uid) => uid.to_owned(),
@@ -682,12 +678,12 @@ pub async fn event_set(ctx: &mut Context<'_>, args: &Map<String, Value>) -> Meth
         let outcome = async {
             let patch = patch.as_object().ok_or_else(|| set_error("invalidPatch", "the patch must be an object"))?;
             let (calendar, object) = find_event(ctx, id).await.map_err(|_| set_error("serverFail", "internal error"))?.ok_or_else(|| set_error("notFound", "no such event"))?;
-            let mut event = event_json(&object, calendar.id, zone).ok_or_else(|| set_error("forbidden", "this event cannot be edited here"))?;
+            let mut event = event_json(&object, calendar.id, &zone).ok_or_else(|| set_error("forbidden", "this event cannot be edited here"))?;
             objects::apply_patch(&mut event, patch).map_err(|why| set_error("invalidPatch", why))?;
             if event["uid"].as_str() != Some(object.uid.as_str()) {
                 return Err(json!({ "type": "invalidProperties", "description": "the uid cannot be changed", "properties": ["uid"] }));
             }
-            let input = event_input(&event, zone)?;
+            let input = event_input(&event, &zone)?;
             let data = ical::update_event(&object.data, &input, Some(&organizer)).map_err(|why| set_error("invalidProperties", why))?;
             let target = target_calendar(ctx, &event).await?;
             if target.id == calendar.id {
@@ -748,10 +744,10 @@ mod tests {
 
     #[test]
     fn recurrence_rules_round_trip() {
-        let zone: Tz = "Europe/Warsaw".parse().unwrap();
+        let zone = clock::zone("Europe/Warsaw").unwrap();
         for rule in ["FREQ=WEEKLY;BYDAY=MO,WE", "FREQ=MONTHLY;BYDAY=-1FR;COUNT=5", "FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=1;INTERVAL=2"] {
-            let json = rule_to_json(rule, Some(zone)).unwrap();
-            let back = rule_from_json(&json, Some(zone), false).unwrap();
+            let json = rule_to_json(rule, Some(&zone)).unwrap();
+            let back = rule_from_json(&json, Some(&zone), false).unwrap();
             let mut a: Vec<&str> = rule.split(';').collect();
             let mut b: Vec<&str> = back.split(';').collect();
             a.sort_unstable();
@@ -759,9 +755,9 @@ mod tests {
             assert_eq!(a, b, "{rule}");
         }
         // UNTIL in UTC is read in the event's zone and written back in UTC.
-        let json = rule_to_json("FREQ=DAILY;UNTIL=20261231T230000Z", Some(zone)).unwrap();
+        let json = rule_to_json("FREQ=DAILY;UNTIL=20261231T230000Z", Some(&zone)).unwrap();
         assert_eq!(json["until"], "2027-01-01T00:00:00");
-        assert_eq!(rule_from_json(&json, Some(zone), false).unwrap(), "FREQ=DAILY;UNTIL=20261231T230000Z");
+        assert_eq!(rule_from_json(&json, Some(&zone), false).unwrap(), "FREQ=DAILY;UNTIL=20261231T230000Z");
         assert!(rule_to_json("FREQ=DAILY;X-NAME=1", None).is_none());
         assert!(rule_from_json(&json!({ "frequency": "daily", "rscale": "hebrew" }), None, false).is_err());
         assert!(rule_from_json(&json!({ "frequency": "sometimes" }), None, false).is_err());
@@ -769,24 +765,24 @@ mod tests {
 
     #[test]
     fn events_become_the_web_client_model() {
-        let zone: Tz = "Europe/Warsaw".parse().unwrap();
+        let zone = clock::zone("Europe/Warsaw").unwrap();
         let event = json!({
             "@type": "Event", "calendarIds": { "C1": true }, "title": "Standup", "start": "2026-10-19T09:00:00", "duration": "PT15M",
             "timeZone": "Europe/Warsaw", "recurrenceRules": [{ "@type": "RecurrenceRule", "frequency": "weekly", "byDay": [{ "day": "mo" }] }],
             "locations": { "x": { "name": "Room 1" } }, "alerts": { "a": { "trigger": { "@type": "OffsetTrigger", "offset": "-PT10M" } } },
             "participants": { "o": { "email": "me@example.org", "roles": { "owner": true } }, "g": { "email": "guest@example.org", "roles": { "attendee": true } } },
         });
-        let input = event_input(&event, Tz::UTC).unwrap();
+        let input = event_input(&event, &Tz::UTC).unwrap();
         assert_eq!((input.start.as_str(), input.end.as_str(), input.timezone.as_str()), ("2026-10-19T09:00:00", "2026-10-19T09:15:00", "Europe/Warsaw"));
         assert_eq!((input.rrule.as_str(), input.location.as_str(), input.reminder), ("FREQ=WEEKLY;BYDAY=MO", "Room 1", Some(Some(10))));
         assert_eq!(input.attendees, vec!["guest@example.org".to_owned()]);
 
-        let all_day = event_input(&json!({ "start": "2026-12-24T00:00:00", "duration": "P3D", "showWithoutTime": true, "title": "Holidays" }), zone).unwrap();
+        let all_day = event_input(&json!({ "start": "2026-12-24T00:00:00", "duration": "P3D", "showWithoutTime": true, "title": "Holidays" }), &zone).unwrap();
         assert_eq!((all_day.start.as_str(), all_day.end.as_str(), all_day.all_day), ("2026-12-24", "2026-12-26", true));
 
-        assert_eq!(event_input(&json!({ "start": "2026-12-24T00:00:00", "virtualLocations": {} }), zone).unwrap_err()["properties"], json!(["virtualLocations"]));
-        assert!(event_input(&json!({ "start": "tomorrow" }), zone).is_err());
-        assert!(event_input(&json!({ "start": "2026-12-24T00:00:00", "alerts": { "a": { "trigger": { "@type": "AbsoluteTrigger", "when": "2026-12-23T00:00:00Z" } } } }), zone).is_err());
+        assert_eq!(event_input(&json!({ "start": "2026-12-24T00:00:00", "virtualLocations": {} }), &zone).unwrap_err()["properties"], json!(["virtualLocations"]));
+        assert!(event_input(&json!({ "start": "tomorrow" }), &zone).is_err());
+        assert!(event_input(&json!({ "start": "2026-12-24T00:00:00", "alerts": { "a": { "trigger": { "@type": "AbsoluteTrigger", "when": "2026-12-23T00:00:00Z" } } } }), &zone).is_err());
     }
 
     #[test]
@@ -794,13 +790,13 @@ mod tests {
         let input = EventInput { summary: "Lunch".into(), start: "2026-10-19T12:00".into(), end: "2026-10-19T13:30".into(), timezone: "Europe/Warsaw".into(), reminder: Some(Some(5)), ..Default::default() };
         let data = ical::build_event("uid-1", &input, None).unwrap();
         let object = Object { id: 3, calendar_id: 1, name: "x.ics".into(), uid: "uid-1".into(), etag: String::new(), data, component: "VEVENT".into(), summary: "Lunch".into(), first_start: None, last_end: None, modified: 1 };
-        let event = event_json(&object, 1, Tz::UTC).unwrap();
+        let event = event_json(&object, 1, &Tz::UTC).unwrap();
         assert_eq!(event["start"], "2026-10-19T12:00:00");
         assert_eq!(event["duration"], "PT1H30M");
         assert_eq!(event["timeZone"], "Europe/Warsaw");
         assert_eq!(event["alerts"]["a1"]["trigger"]["offset"], "-PT5M");
         // What is read can be written back unchanged.
-        let again = event_input(&event, Tz::UTC).unwrap();
+        let again = event_input(&event, &Tz::UTC).unwrap();
         assert_eq!((again.start.as_str(), again.end.as_str(), again.reminder), ("2026-10-19T12:00:00", "2026-10-19T13:30:00", Some(Some(5))));
     }
 }

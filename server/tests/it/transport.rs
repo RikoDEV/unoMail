@@ -96,7 +96,7 @@ async fn reports_from_other_servers_are_stored_for_the_domains_they_concern() {
     env.account_with("admin@example.org", unomail::auth::Role::SuperAdmin, None).await;
     // Yesterday: the list only shows recent reports, so a fixed date would age out of this test.
     let yesterday = (std::time::SystemTime::now() - std::time::Duration::from_secs(86_400)).duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
-    let date = |t: i64| chrono::DateTime::from_timestamp(t, 0).unwrap().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    let date = |t: i64| jiff::Timestamp::from_second(t).unwrap().strftime("%Y-%m-%dT%H:%M:%SZ").to_string();
     let (day_start, day_end) = (date(yesterday - yesterday % 86_400), date(yesterday - yesterday % 86_400 + 86_399));
     let report = json!({
         "organization-name": "Big Mail Inc.",

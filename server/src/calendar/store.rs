@@ -1,6 +1,6 @@
 //! Storage of calendars and their objects.
 
-use chrono_tz::Tz;
+use super::clock::{self, Tz};
 use serde::Serialize;
 use sqlx::SqlitePool;
 
@@ -70,7 +70,7 @@ pub fn valid_color(color: &str) -> bool {
 /// web client records the browser's zone in the preferences; without it, UTC.
 pub async fn zone_of(db: &SqlitePool, account_id: i64) -> Tz {
     let data: Option<String> = sqlx::query_scalar("SELECT data FROM preferences WHERE account_id = ?").bind(account_id).fetch_optional(db).await.ok().flatten();
-    data.and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok()).and_then(|prefs| prefs["timezone"].as_str()?.parse().ok()).unwrap_or(Tz::UTC)
+    data.and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok()).and_then(|prefs| clock::zone(prefs["timezone"].as_str()?)).unwrap_or(Tz::UTC)
 }
 
 /// A calendar as one account may use it: its own, or one shared by a colleague.
@@ -270,7 +270,7 @@ pub async fn in_range(db: &SqlitePool, calendar_id: i64, from: i64, to: i64, com
 
 /// The merged periods inside `[from, to)` during which the calendars hold something that
 /// takes time (events marked as free and cancelled ones do not count).
-pub async fn busy(db: &SqlitePool, calendars: &[Calendar], from: i64, to: i64, zone: Tz) -> sqlx::Result<Vec<(i64, i64)>> {
+pub async fn busy(db: &SqlitePool, calendars: &[Calendar], from: i64, to: i64, zone: &Tz) -> sqlx::Result<Vec<(i64, i64)>> {
     let mut periods: Vec<(i64, i64)> = Vec::new();
     for calendar in calendars {
         for object in in_range(db, calendar.id, from, to, Some("VEVENT")).await? {
@@ -299,7 +299,7 @@ pub async fn put_object(db: &SqlitePool, calendar: &Calendar, name: &str, data: 
     if !valid_object_name(name) {
         return Err(CalendarError::Invalid("invalid object name".into()));
     }
-    let info = ical::inspect(data, zone).map_err(CalendarError::Invalid)?;
+    let info = ical::inspect(data, &zone).map_err(CalendarError::Invalid)?;
     let mut tx = db.begin().await?;
     let existing: Option<i64> = sqlx::query_scalar("SELECT id FROM calendar_objects WHERE calendar_id = ? AND name = ?").bind(calendar.id).bind(name).fetch_optional(&mut *tx).await?;
     let same_uid: Option<String> = sqlx::query_scalar("SELECT name FROM calendar_objects WHERE calendar_id = ? AND uid = ?").bind(calendar.id).bind(&info.uid).fetch_optional(&mut *tx).await?;

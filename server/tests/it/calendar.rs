@@ -242,7 +242,7 @@ async fn the_web_client_manages_calendars_and_events() {
     env.account("bob@example.org").await;
     env.account("carol@example.org").await;
     let api = Api::logged_in(&env, "bob@example.org").await;
-    let at = |text: &str| chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%d %H:%M").unwrap().and_utc().timestamp();
+    let at = |text: &str| jiff::civil::DateTime::strptime("%Y-%m-%d %H:%M", text).unwrap().to_zoned_datetime(jiff::tz::TimeZone::UTC).unwrap().timestamp().as_second();
 
     assert_eq!(Api::new(&env).get("/api/me/calendars").await.status, StatusCode::UNAUTHORIZED);
     let listing = api.get("/api/me/calendars").await.body;

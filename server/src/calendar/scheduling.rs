@@ -8,8 +8,7 @@
 //! Calendar programs connected over CalDAV send their own mail, as they do with any server
 //! that does not announce scheduling of its own; what arrives is processed here all the same.
 
-use chrono::{TimeZone, Utc};
-use chrono_tz::Tz;
+use super::clock::{self, Tz};
 use mail_builder::{
     MessageBuilder,
     headers::content_type::ContentType,
@@ -39,7 +38,7 @@ pub struct Outgoing {
 }
 
 fn stamp() -> String {
-    Utc::now().format("%Y%m%dT%H%M%SZ").to_string()
+    clock::now_stamp()
 }
 
 /// Guests the server tells: everyone but the organizer, unless a program said it does that itself.
@@ -60,15 +59,15 @@ fn substance(calendar: &Component) -> Vec<String> {
 }
 
 /// "Tue 13 Oct 2026, 12:30 (Europe/Warsaw)", or the day for an all-day event.
-fn when(event: &Component, zone: Tz) -> String {
+fn when(event: &Component, zone: &Tz) -> String {
     let Some(property) = event.prop("DTSTART") else { return String::new() };
     let Some(start) = ical::moment_in(property, zone) else { return String::new() };
-    let Some(utc) = Utc.timestamp_opt(start.at, 0).single() else { return String::new() };
     if start.all_day {
-        return utc.format("%a %-d %b %Y").to_string();
+        return clock::format_at(start.at, &Tz::UTC, "%a %-d %b %Y").unwrap_or_default();
     }
-    let zone = if property.value.trim().ends_with('Z') { Tz::UTC } else { property.param("TZID").and_then(|tzid| tzid.parse::<Tz>().ok()).unwrap_or(zone) };
-    format!("{} ({})", utc.with_timezone(&zone).format("%a %-d %b %Y, %H:%M"), zone.name())
+    let zone = if property.value.trim().ends_with('Z') { Tz::UTC } else { property.param("TZID").and_then(clock::zone).unwrap_or_else(|| zone.clone()) };
+    let Some(shown) = clock::format_at(start.at, &zone, "%a %-d %b %Y, %H:%M") else { return String::new() };
+    format!("{shown} ({})", clock::name(&zone))
 }
 
 fn title(event: &Component) -> String {
@@ -132,7 +131,7 @@ pub fn reply(event: &Component, me: &Account, status: &str) -> Option<Outgoing> 
 
 /// What has to be mailed after an object in a calendar of `me` changed from `before` to
 /// `after` (`None`: it did not exist, or was deleted).
-pub fn messages(me: &Account, before: Option<&str>, after: Option<&str>, zone: Tz) -> Vec<Outgoing> {
+pub fn messages(me: &Account, before: Option<&str>, after: Option<&str>, zone: &Tz) -> Vec<Outgoing> {
     let parse = |text: Option<&str>| text.and_then(|text| ical::parse(text).ok()).filter(|calendar| ical::master(calendar).is_some_and(|event| event.name == "VEVENT"));
     let (before, after) = (parse(before), parse(after));
     let main = |calendar: &Option<Component>| calendar.as_ref().and_then(|calendar| ical::master(calendar).cloned());
@@ -265,7 +264,7 @@ pub async fn process_incoming(app: &App, account_id: i64, author: &str, raw: &[u
     let Ok(mut stored) = ical::parse(&object.data) else { return };
     let zone = store::zone_of(&app.db, me.id).await;
     let organizer = ical::master(&stored).and_then(ical::organizer);
-    let occurrence = event.prop("RECURRENCE-ID").and_then(|p| ical::moment_in(p, zone)).map(|id| id.at);
+    let occurrence = event.prop("RECURRENCE-ID").and_then(|p| ical::moment_in(p, &zone)).map(|id| id.at);
 
     let result = match method.as_str() {
         // A guest answered: note it on the organizer's copy. Only the sender's own answer counts.
@@ -276,7 +275,7 @@ pub async fn process_incoming(app: &App, account_id: i64, author: &str, raw: &[u
             }
             let mut changed = false;
             for component in stored.children.iter_mut().filter(|c| c.name == "VEVENT") {
-                let id = component.prop("RECURRENCE-ID").and_then(|p| ical::moment_in(p, zone)).map(|id| id.at);
+                let id = component.prop("RECURRENCE-ID").and_then(|p| ical::moment_in(p, &zone)).map(|id| id.at);
                 // An answer to the series applies to all of it; one to an occurrence only there.
                 if occurrence.is_some() && id != occurrence {
                     continue;
@@ -294,7 +293,7 @@ pub async fn process_incoming(app: &App, account_id: i64, author: &str, raw: &[u
         }
         // The organizer called it off: remove the event, or the one occurrence.
         "CANCEL" if organizer.as_deref() == Some(author.as_str()) && author != me.email => match occurrence {
-            Some(at) => match ical::exclude_occurrence(&object.data, at, zone) {
+            Some(at) => match ical::exclude_occurrence(&object.data, at, &zone) {
                 Ok(data) => store::put_object(&app.db, &calendar, &object.name, &data).await.map(|_| ()),
                 Err(_) => return,
             },
@@ -361,36 +360,36 @@ ORGANIZER:mailto:bob@example.org\r\n{extra}BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRI
         let bob = account("bob@example.org", "Bob Example");
         let both = event(&format!("{CAROL}{DAN}"));
 
-        let invited = messages(&bob, None, Some(&both), Tz::UTC);
+        let invited = messages(&bob, None, Some(&both), &Tz::UTC);
         assert_eq!(invited.len(), 1);
         assert_eq!((invited[0].method, invited[0].to.clone()), ("REQUEST", vec!["carol@example.org".to_owned(), "dan@remote.example".to_owned()]));
         assert_eq!(invited[0].subject, "Invitation: Lunch (Tue 13 Oct 2026, 12:30 (Europe/Warsaw))");
         assert!(invited[0].ics.contains("METHOD:REQUEST") && !invited[0].ics.contains("VALARM"), "private reminders are not mailed");
 
         // Nothing the guests care about changed: nobody is bothered.
-        assert!(messages(&bob, Some(&both), Some(&both.replace("TRIGGER:-PT5M", "TRIGGER:-PT1H")), Tz::UTC).is_empty());
+        assert!(messages(&bob, Some(&both), Some(&both.replace("TRIGGER:-PT5M", "TRIGGER:-PT1H")), &Tz::UTC).is_empty());
         // A new guest alone gets the invitation; a removed one a cancellation.
         let only_carol = event(CAROL);
-        let added = messages(&bob, Some(&only_carol), Some(&both), Tz::UTC);
+        let added = messages(&bob, Some(&only_carol), Some(&both), &Tz::UTC);
         assert_eq!((added.len(), added[0].method, added[0].to.clone()), (1, "REQUEST", vec!["dan@remote.example".to_owned()]));
-        let removed = messages(&bob, Some(&both), Some(&only_carol), Tz::UTC);
+        let removed = messages(&bob, Some(&both), Some(&only_carol), &Tz::UTC);
         assert_eq!((removed.len(), removed[0].method, removed[0].to.clone()), (1, "CANCEL", vec!["dan@remote.example".to_owned()]));
         assert!(removed[0].ics.contains("METHOD:CANCEL") && removed[0].ics.contains("SEQUENCE:3") && removed[0].ics.contains("STATUS:CANCELLED"));
         // A new time goes to everyone.
-        let moved = messages(&bob, Some(&both), Some(&both.replace("T123000", "T140000")), Tz::UTC);
+        let moved = messages(&bob, Some(&both), Some(&both.replace("T123000", "T140000")), &Tz::UTC);
         assert_eq!((moved[0].method, moved[0].to.len()), ("REQUEST", 2));
         assert!(moved[0].subject.starts_with("Updated invitation: Lunch"));
         // Deleting the event, or uninviting everybody, cancels it for all.
         for after in [None, Some(event(""))] {
-            let cancelled = messages(&bob, Some(&both), after.as_deref(), Tz::UTC);
+            let cancelled = messages(&bob, Some(&both), after.as_deref(), &Tz::UTC);
             assert_eq!((cancelled.len(), cancelled[0].method, cancelled[0].to.len()), (1, "CANCEL", 2));
         }
         // Guests a calendar program takes care of itself are left to it.
         let client = event("ATTENDEE;SCHEDULE-AGENT=CLIENT:mailto:carol@example.org\r\n");
-        assert!(messages(&bob, None, Some(&client), Tz::UTC).is_empty());
+        assert!(messages(&bob, None, Some(&client), &Tz::UTC).is_empty());
         // Events without guests, and to-dos, never cause mail.
-        assert!(messages(&bob, None, Some(&event("")), Tz::UTC).is_empty());
-        assert!(messages(&bob, Some(&event("")), None, Tz::UTC).is_empty());
+        assert!(messages(&bob, None, Some(&event("")), &Tz::UTC).is_empty());
+        assert!(messages(&bob, Some(&event("")), None, &Tz::UTC).is_empty());
     }
 
     #[test]
@@ -398,13 +397,13 @@ ORGANIZER:mailto:bob@example.org\r\n{extra}BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRI
         let carol = account("carol@example.org", "Carol");
         let invitation = event(&format!("{CAROL}{DAN}"));
         // Carol is not the organizer: storing or changing her copy invites nobody.
-        assert!(messages(&carol, None, Some(&invitation), Tz::UTC).is_empty());
+        assert!(messages(&carol, None, Some(&invitation), &Tz::UTC).is_empty());
         // Deleting it declines.
-        let declined = messages(&carol, Some(&invitation), None, Tz::UTC);
+        let declined = messages(&carol, Some(&invitation), None, &Tz::UTC);
         assert_eq!((declined.len(), declined[0].method, declined[0].to.clone()), (1, "REPLY", vec!["bob@example.org".to_owned()]));
         assert!(declined[0].ics.contains("ATTENDEE;PARTSTAT=DECLINED;CN=Carol:mailto:carol@example.org") && !declined[0].ics.contains("dan@"), "only her own answer: {}", declined[0].ics);
         // ... unless she had declined already.
-        assert!(messages(&carol, Some(&invitation.replace("PARTSTAT=NEEDS-ACTION:mailto:carol", "PARTSTAT=DECLINED:mailto:carol")), None, Tz::UTC).is_empty());
+        assert!(messages(&carol, Some(&invitation.replace("PARTSTAT=NEEDS-ACTION:mailto:carol", "PARTSTAT=DECLINED:mailto:carol")), None, &Tz::UTC).is_empty());
 
         let parsed = ical::parse(&invitation).unwrap();
         let accepted = reply(&parsed.children[0], &carol, "accepted").unwrap();
