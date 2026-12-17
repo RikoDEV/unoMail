@@ -223,6 +223,8 @@ jobs:
         with:
           context: .
           pull: true
+          # Never from the cache: its `apk upgrade` has to see the fixes published since.
+          no-cache-filters: runtime
           load: true
           tags: unomail:ci
           cache-from: |

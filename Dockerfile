@@ -26,7 +26,7 @@ ARG UNOMAIL_VERSION
 RUN touch src/main.rs src/lib.rs && UNOMAIL_VERSION="${UNOMAIL_VERSION#v}" cargo build --release --locked
 
 # --- Runtime ------------------------------------------------------------------------------
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS runtime
 # The base image is pinned by digest, so its packages lag behind Alpine's security fixes until
 # Renovate moves the pin: upgrade them, so a scan does not fail on fixes already published.
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates clamav clamav-daemon clamav-libunrar curl git libcap redis rspamd s6-overlay tzdata \
