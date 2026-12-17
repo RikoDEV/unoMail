@@ -362,3 +362,20 @@ async fn the_web_client_manages_calendars_and_events() {
     let after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM calendar_objects").fetch_one(&env.app.db).await.unwrap();
     assert_eq!(after, 0);
 }
+
+/// Saving an event reads before it writes. It has to take the write lock first, or saves that
+/// arrive together fail at once instead of waiting for each other.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn events_saved_at_the_same_time_all_succeed() {
+    let env = TestEnv::start().await;
+    env.domain("example.org").await;
+    env.account("bob@example.org").await;
+    let api = Api::logged_in(&env, "bob@example.org").await;
+    let personal = api.get("/api/me/calendars").await.body["calendars"][0]["id"].as_i64().unwrap();
+    let path = format!("/api/me/calendars/{personal}/events");
+    let event = json!({ "summary": "Offsite", "start": "2026-10-13T12:00", "end": "2026-10-13T13:00", "timezone": "UTC" });
+    let replies = futures_util::future::join_all((0..40).map(|_| api.post(&path, event.clone()))).await;
+    for reply in replies {
+        assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    }
+}

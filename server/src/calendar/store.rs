@@ -300,7 +300,8 @@ pub async fn put_object(db: &SqlitePool, calendar: &Calendar, name: &str, data: 
         return Err(CalendarError::Invalid("invalid object name".into()));
     }
     let info = ical::inspect(data, &zone).map_err(CalendarError::Invalid)?;
-    let mut tx = db.begin().await?;
+    // Reads before it writes: take the write lock first, so concurrent saves wait their turn.
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
     let existing: Option<i64> = sqlx::query_scalar("SELECT id FROM calendar_objects WHERE calendar_id = ? AND name = ?").bind(calendar.id).bind(name).fetch_optional(&mut *tx).await?;
     let same_uid: Option<String> = sqlx::query_scalar("SELECT name FROM calendar_objects WHERE calendar_id = ? AND uid = ?").bind(calendar.id).bind(&info.uid).fetch_optional(&mut *tx).await?;
     if same_uid.is_some_and(|other| other != name) {
@@ -350,7 +351,8 @@ pub async fn delete_object(db: &SqlitePool, calendar: &Calendar, name: &str) -> 
 /// Moves an object to another calendar of the same account, keeping its id (and name, so
 /// CalDAV clients find it there). The old calendar remembers the name as removed.
 pub async fn move_object(db: &SqlitePool, from: &Calendar, to: &Calendar, name: &str) -> Result<(), CalendarError> {
-    let mut tx = db.begin().await?;
+    // Reads before it writes: take the write lock first, so concurrent saves wait their turn.
+    let mut tx = db.begin_with("BEGIN IMMEDIATE").await?;
     let uid: Option<String> = sqlx::query_scalar("SELECT uid FROM calendar_objects WHERE calendar_id = ? AND name = ?").bind(from.id).bind(name).fetch_optional(&mut *tx).await?;
     let Some(uid) = uid else { return Err(CalendarError::Invalid("no such object".into())) };
     let clash: Option<i64> = sqlx::query_scalar("SELECT id FROM calendar_objects WHERE calendar_id = ? AND (uid = ? OR name = ?)").bind(to.id).bind(&uid).bind(name).fetch_optional(&mut *tx).await?;
