@@ -23,7 +23,7 @@ pub const RENEW_BEFORE_SECS: i64 = 30 * 24 * 3600;
 const SETTING_ACTIVE: &str = "tls.active_certificate";
 
 pub fn provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    Arc::new(rustls::crypto::aws_lc_rs::default_provider())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, sqlx::Type)]

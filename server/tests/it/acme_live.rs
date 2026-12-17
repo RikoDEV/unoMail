@@ -31,7 +31,7 @@ const DOMAIN: &str = "host.docker.internal";
 #[tokio::test]
 #[ignore = "requires a running Pebble ACME server"]
 async fn issues_and_renews_a_certificate_with_http01_validation() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let root = std::env::var("UNOMAIL_PEBBLE_ROOT").expect("set UNOMAIL_PEBBLE_ROOT to Pebble's root certificate");
     let dir = tempfile::tempdir().unwrap();
     let mut cfg = Config::for_tests(dir.path().to_path_buf());
@@ -148,7 +148,7 @@ async fn issues_a_wildcard_certificate_with_dns01_validation() {
         Json(json!({ "success": true, "result": { "id": record } }))
     }
 
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let root = std::env::var("UNOMAIL_PEBBLE_ROOT").expect("set UNOMAIL_PEBBLE_ROOT to Pebble's root certificate");
     let mock = Mock { dns: std::env::var("UNOMAIL_CHALLTESTSRV").unwrap_or_else(|_| "http://localhost:8055".into()), log: Arc::default() };
     reqwest::Client::new().post(format!("{}/clear-txt", mock.dns)).json(&json!({ "host": "_acme-challenge.dns01.test." })).send().await.expect("pebble-challtestsrv must be running");

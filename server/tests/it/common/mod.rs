@@ -50,7 +50,7 @@ impl TestEnv {
     pub async fn start_with(configure: impl FnOnce(&mut Config)) -> Self {
         let _ = unomail::smime::HELPER.set(env!("CARGO_BIN_EXE_unomail-p12").into());
         // As main does: with more than one crypto backend linked, rustls cannot choose by itself.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let dir = tempfile::tempdir().unwrap();
         let mut cfg = Config::for_tests(dir.path().to_path_buf());
         configure(&mut cfg);
