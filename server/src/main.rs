@@ -177,7 +177,7 @@ async fn main() -> anyhow::Result<()> {
         tracing_subscriber::registry().with(filter).with(output).with(unomail::logstream::SystemLogLayer).with(unomail::telemetry::from_env()).init();
     }
     // Libraries that build their own TLS configuration use the process-wide provider.
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = unomail::tls::ring_provider().install_default();
 
     let cfg = Config::from_env()?;
     let args: Vec<String> = std::env::args().skip(1).collect();

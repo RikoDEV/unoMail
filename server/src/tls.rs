@@ -22,8 +22,17 @@ use crate::{secretbox::SecretBox, util::now};
 pub const RENEW_BEFORE_SECS: i64 = 30 * 24 * 3600;
 const SETTING_ACTIVE: &str = "tls.active_certificate";
 
+/// The ring-backed provider behind every TLS connection rustls makes for us.
+///
+/// rustls 0.23.48 deprecated it because ring has no post-quantum key exchange. Switching to
+/// aws-lc-rs changes what every listener and client negotiates, so that is not done in passing.
+#[allow(deprecated)]
+pub fn ring_provider() -> CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
 pub fn provider() -> Arc<CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    Arc::new(ring_provider())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, sqlx::Type)]
