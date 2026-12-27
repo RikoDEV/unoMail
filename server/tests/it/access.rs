@@ -92,6 +92,46 @@ async fn blacklist_and_whitelist_rules() {
     assert!(greeting(&env).await.starts_with("220 "));
 }
 
+/// An address of this machine other than loopback, which is always exempt from greylisting.
+/// Connecting a UDP socket only picks a route; nothing is sent.
+fn own_address() -> Option<IpAddr> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:9").ok()?;
+    let ip = socket.local_addr().ok()?.ip();
+    (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
+}
+
+#[tokio::test]
+async fn whitelisted_addresses_are_not_greylisted_on_first_contact() {
+    let Some(ip) = own_address() else { return eprintln!("skipped: no network address besides loopback") };
+    let env = TestEnv::start_with(|cfg| cfg.greylist_enabled = true).await;
+    env.domain("example.org").await;
+    env.account("bob@example.org").await;
+    env.account_with("admin@example.org", Role::SuperAdmin, None).await;
+    let admin = Api::logged_in(&env, "admin@example.org").await;
+    let listener = TcpListener::bind((ip, 0)).await.unwrap();
+    let mx = listener.local_addr().unwrap();
+    tokio::spawn(unomail::smtp::server::serve(env.app.clone(), unomail::smtp::server::Mode::Mx, listener));
+    let send = async |from: &str| Client::smtp(mx).await.send_mail(from, &["bob@example.org"], &message(from, "bob@example.org", "Hi", "x")).await;
+
+    let mut c = Client::smtp(mx).await;
+    c.cmd("EHLO peer.example").await;
+    c.cmd("MAIL FROM:<a@remote.example>").await;
+    let reply = c.cmd("RCPT TO:<bob@example.org>").await;
+    assert!(reply.starts_with("451 4.7.1 Greylisted"), "{reply}");
+
+    // The address itself, then a network around it: each lets a sender never seen before through.
+    for (network, from) in [(ip.to_string(), "b@remote.example"), (format!("{ip}/24"), "c@remote.example")] {
+        let rule = admin.post("/api/smtp-access/rules", json!({ "list": "whitelist", "network": network })).await;
+        assert_eq!(rule.status, StatusCode::OK, "{}", rule.text);
+        let reply = send(from).await;
+        assert!(reply.starts_with("250"), "{network}: {reply}");
+        admin.delete(&format!("/api/smtp-access/rules/{}", rule.body["id"])).await;
+    }
+    let recorded: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM greylist").fetch_one(&env.app.db).await.unwrap();
+    assert_eq!(recorded, 1, "only the sender from before the rule");
+}
+
 #[tokio::test]
 async fn daily_statistics_count_connections_and_mail() {
     let (env, admin, bob) = admin_env().await;
