@@ -314,6 +314,31 @@ fn check(id: &str, title: Text, rtype: &str, name: String, value: String, eval: 
     }
 }
 
+fn ptr_check(id: &str, ip: Option<IpAddr>, hostname: &str, eval: Eval, found: Vec<String>) -> Check {
+    let name = ip.map_or_else(|| "<server IP address>".into(), |ip| ip.to_string());
+    check(id, text!("Reverse DNS (PTR)"), "PTR", name, format!("{hostname}."), eval, found)
+}
+
+/// One check for each of the server's addresses and the names its reverse DNS gives.
+fn ptr_checks(addresses: Vec<(IpAddr, Result<Vec<String>, Eval>)>, hostname: &str) -> Vec<Check> {
+    if addresses.is_empty() {
+        let eval = (Status::Error, text!("{{hostname}} does not resolve to an address.", hostname = hostname));
+        return vec![ptr_check("ptr", None, hostname, eval, Vec::new())];
+    }
+    addresses
+        .into_iter()
+        .enumerate()
+        .map(|(i, (ip, names))| {
+            let id = if i == 0 { "ptr".to_owned() } else { format!("ptr:{ip}") };
+            let (eval, found) = match names {
+                Ok(names) => (eval_ptr(&names, hostname), names),
+                Err(eval) => (eval, Vec::new()),
+            };
+            ptr_check(&id, Some(ip), hostname, eval, found)
+        })
+        .collect()
+}
+
 fn no_resolver() -> Text {
     text!("Live DNS checks are unavailable.")
 }
@@ -420,7 +445,7 @@ pub async fn domain_report(app: &App, domain: &str, keys: &[DkimKey], mta_sts_mo
         checks.push(check("mta-sts", text!("MTA-STS record"), "TXT", name, format!("v=STSv1; id={id}"), eval, found));
         let policy_host = format!("mta-sts.{domain}");
         let (eval, found) = match resolver {
-            Some(r) => match (dns::ips(r, &policy_host).await, dns::ips(r, hostname).await) {
+            Some(r) => match (dns::all_ips(r, &policy_host).await, dns::all_ips(r, hostname).await) {
                 (Ok(theirs), Ok(ours)) if theirs.iter().any(|ip| ours.contains(ip)) => {
                     let covered = app.tls.info().domains.iter().any(|d| crate::tls::san_matches(d, &policy_host));
                     if covered {
@@ -462,25 +487,23 @@ pub async fn domain_report(app: &App, domain: &str, keys: &[DkimKey], mta_sts_mo
         checks.push(check("dane", text!("DANE (TLSA)"), "TLSA", name, value, eval, found));
     }
 
-    // Reverse DNS of the server's public address (the one other servers see it connect from).
-    let (eval, found) = match resolver {
-        Some(r) => match server_ips.first() {
-            Some(ip) => match lookup_failed(dns::ptr(r, *ip).await) {
-                Ok(names) => (eval_ptr(&names, hostname), names),
-                Err(eval) => (eval, Vec::new()),
-            },
-            None => match dns::ips(r, hostname).await {
-                Ok(ips) if !ips.is_empty() => match lookup_failed(dns::ptr(r, ips[0]).await) {
-                    Ok(names) => (eval_ptr(&names, hostname), names),
-                    Err(eval) => (eval, Vec::new()),
-                },
-                Ok(_) | Err(DnsError::NotFound) => ((Status::Error, text!("{{hostname}} does not resolve to an address.", hostname = hostname)), Vec::new()),
-                Err(e) => (lookup_error(e), Vec::new()),
-            },
-        },
-        None => (unknown(), Vec::new()),
-    };
-    checks.push(check("ptr", text!("Reverse DNS (PTR)"), "PTR", "<server IP address>".into(), format!("{hostname}."), eval, found));
+    // Reverse DNS of every public address: receivers look up the one they see, IPv4 or IPv6.
+    checks.extend(match resolver {
+        Some(r) => {
+            let ips = if server_ips.is_empty() { lookup_failed(dns::all_ips(r, hostname).await) } else { Ok(server_ips) };
+            match ips {
+                Ok(ips) => {
+                    let mut names = Vec::with_capacity(ips.len());
+                    for ip in ips {
+                        names.push((ip, lookup_failed(dns::ptr(r, ip).await)));
+                    }
+                    ptr_checks(names, hostname)
+                }
+                Err(eval) => vec![ptr_check("ptr", None, hostname, eval, Vec::new())],
+            }
+        }
+        None => vec![ptr_check("ptr", None, hostname, unknown(), Vec::new())],
+    });
 
     // Certificate presented on the mail and web ports.
     let cert = app.tls.info();
@@ -499,7 +522,7 @@ pub async fn domain_report(app: &App, domain: &str, keys: &[DkimKey], mta_sts_mo
     for prefix in ["autoconfig", "autodiscover"] {
         let name = format!("{prefix}.{domain}");
         let (eval, found) = match resolver {
-            Some(r) => match (lookup_failed(dns::ips(r, &name).await), dns::ips(r, hostname).await) {
+            Some(r) => match (lookup_failed(dns::all_ips(r, &name).await), dns::all_ips(r, hostname).await) {
                 (Ok(theirs), Ok(ours)) if theirs.iter().any(|ip| ours.contains(ip)) => ((Status::Ok, text!("Mail programs find their settings here.")), theirs.iter().map(ToString::to_string).collect()),
                 (Ok(theirs), _) if !theirs.is_empty() => ((Status::Warning, text!("{{host}} points elsewhere; the settings are served by {{hostname}}.", host = name, hostname = hostname)), theirs.iter().map(ToString::to_string).collect()),
                 (Ok(_), _) => ((Status::Warning, text!("Optional: lets mail programs set themselves up from the address alone.")), Vec::new()),
@@ -717,6 +740,15 @@ mod tests {
         assert_eq!(eval_ptr(&s(&["mail.example.com"]), "mail.example.com").0, Status::Ok);
         assert_eq!(eval_ptr(&s(&["host-1-2-3-4.isp.example"]), "mail.example.com").0, Status::Warning);
         assert_eq!(eval_ptr(&[], "mail.example.com").0, Status::Error);
+    }
+
+    #[test]
+    fn reverse_dns_is_checked_for_ipv4_and_ipv6() {
+        let (v4, v6): (IpAddr, IpAddr) = ("203.0.113.10".parse().unwrap(), "2001:db8::10".parse().unwrap());
+        let checks = ptr_checks(vec![(v4, Ok(s(&["mail.example.com"]))), (v6, Ok(Vec::new()))], "mail.example.com");
+        let seen: Vec<_> = checks.iter().map(|c| (c.id.as_str(), c.record_name.as_str(), c.status)).collect();
+        assert_eq!(seen, [("ptr", "203.0.113.10", Status::Ok), ("ptr:2001:db8::10", "2001:db8::10", Status::Error)]);
+        assert_eq!(ptr_checks(Vec::new(), "mail.example.com")[0].status, Status::Error);
     }
 
     #[test]
