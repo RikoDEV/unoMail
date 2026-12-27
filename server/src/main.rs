@@ -208,6 +208,9 @@ async fn main() -> anyhow::Result<()> {
     if !cfg.http_redirect && cfg.trusted_proxies.is_empty() {
         tracing::warn!("UNOMAIL_HTTP_REDIRECT is off, as behind a TLS-terminating proxy, but UNOMAIL_TRUSTED_PROXIES is empty: list the proxy's address there, otherwise every client counts as the proxy (one login limit for all)");
     }
+    if cfg.proxy_protocol && cfg.trusted_proxies.is_empty() {
+        tracing::warn!("UNOMAIL_PROXY_PROTOCOL is on, but UNOMAIL_TRUSTED_PROXIES is empty: list the proxy's address there, otherwise its HTTPS connections fail");
+    }
     let http_listener = bind(cfg, cfg.http_port, "HTTP").await?;
     let https_listener = bind(cfg, cfg.https_port, "HTTPS").await?;
 
@@ -244,8 +247,8 @@ async fn main() -> anyhow::Result<()> {
 
     let router = api::router(app.clone());
     let plain = if cfg.http_redirect { api::redirect_router(app.clone()) } else { router.clone() };
-    tokio::spawn(http::serve(http_listener, plain, None, app.cfg.trusted_proxies.clone()));
-    tokio::spawn(http::serve(https_listener, router, Some(app.tls.server_config(&[b"h2", b"http/1.1"])), app.cfg.trusted_proxies.clone()));
+    tokio::spawn(http::serve(http_listener, plain, None, app.cfg.trusted_proxies.clone(), false));
+    tokio::spawn(http::serve(https_listener, router, Some(app.tls.server_config(&[b"h2", b"http/1.1"])), app.cfg.trusted_proxies.clone(), app.cfg.proxy_protocol));
 
     tracing::info!(hostname = cfg.hostname, "unoMail is ready");
     shutdown_signal().await;

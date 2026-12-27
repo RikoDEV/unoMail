@@ -42,6 +42,7 @@ pub mod openpgp;
 pub mod outbound;
 pub mod packages;
 pub mod pop3;
+pub mod proxy_protocol;
 pub mod retention;
 pub mod s3;
 pub mod search;

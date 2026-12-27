@@ -1,6 +1,6 @@
 //! HTTP/HTTPS listener: serves the router over plain TCP or TLS with HTTP/1.1 and HTTP/2.
 
-use std::{sync::Arc, time::Duration};
+use std::{net::{IpAddr, SocketAddr}, sync::Arc, time::Duration};
 
 use axum::{Extension, Router};
 use hyper_util::{
@@ -22,7 +22,10 @@ const HEADER_READ_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_CONNECTIONS: usize = 512;
 const MAX_CONNECTIONS_PER_NETWORK: usize = 128;
 
-pub async fn serve(listener: TcpListener, router: Router, tls: Option<Arc<ServerConfig>>, trusted_proxies: Vec<ipnet::IpNet>) {
+/// With `proxy_protocol`, connections from `trusted_proxies` have to start with a PROXY protocol
+/// header, and the client it names counts as the peer. Others are served as they are.
+pub async fn serve(listener: TcpListener, router: Router, tls: Option<Arc<ServerConfig>>, trusted_proxies: Vec<ipnet::IpNet>, proxy_protocol: bool) {
+    let trusted_proxies: Arc<[ipnet::IpNet]> = trusted_proxies.into();
     let acceptor = tls.map(TlsAcceptor::from);
     // Each listener has slots of its own: a flood on one port does not close the other
     // (port 80 also answers ACME challenges).
@@ -38,11 +41,31 @@ pub async fn serve(listener: TcpListener, router: Router, tls: Option<Arc<Server
         };
         // On a dual-stack socket IPv4 clients appear as ::ffff:a.b.c.d.
         peer.set_ip(peer.ip().to_canonical());
-        let shared = peer.ip().is_loopback() || trusted_proxies.iter().any(|net| net.contains(&peer.ip()));
-        let Some(slot) = slots.take(peer.ip(), shared) else { drop(tcp); continue };
-        let service = TowerToHyperService::new(router.clone().layer(Extension(PeerAddr(peer))));
-        let acceptor = acceptor.clone();
+        let Some(mut slot) = slots.take(peer.ip(), shared(&trusted_proxies, peer.ip())) else { drop(tcp); continue };
+        let (router, acceptor, slots, trusted_proxies) = (router.clone(), acceptor.clone(), slots.clone(), trusted_proxies.clone());
         tokio::spawn(async move {
+            let mut tcp = tcp;
+            if proxy_protocol && trusted_proxies.iter().any(|net| net.contains(&peer.ip())) {
+                let header = tokio::time::timeout(HANDSHAKE_TIMEOUT, crate::proxy_protocol::read_header(&mut tcp));
+                match slot.guard(header).await {
+                    Some(Ok(Ok(Some(client)))) => {
+                        // From here on the connection counts for the client, not the proxy.
+                        peer = client;
+                        drop(slot);
+                        let Some(own) = slots.take(peer.ip(), shared(&trusted_proxies, peer.ip())) else { return };
+                        slot = own;
+                    }
+                    Some(Ok(Ok(None))) => {}
+                    Some(Ok(Err(err))) => {
+                        if err.kind() == std::io::ErrorKind::InvalidData {
+                            warn_bad_header(peer, &err);
+                        }
+                        return;
+                    }
+                    Some(Err(_)) | None => return,
+                }
+            }
+            let service = TowerToHyperService::new(router.layer(Extension(PeerAddr(peer))));
             // An evicted connection is simply dropped, mid-request or idle.
             slot.guard(async move {
                 let _ = tcp.set_nodelay(true);
@@ -66,4 +89,18 @@ pub async fn serve(listener: TcpListener, router: Router, tls: Option<Arc<Server
             }).await;
         });
     }
+}
+
+/// Whether an address carries many clients and so skips the per-network connection limit.
+fn shared(trusted_proxies: &[ipnet::IpNet], ip: IpAddr) -> bool {
+    ip.is_loopback() || trusted_proxies.iter().any(|net| net.contains(&ip))
+}
+
+/// A listed proxy that sends no valid header has all its connections refused. Said once per
+/// run, since it is a configuration mistake rather than an event.
+fn warn_bad_header(peer: SocketAddr, err: &std::io::Error) {
+    static WARNED: std::sync::Once = std::sync::Once::new();
+    WARNED.call_once(|| {
+        tracing::warn!(%peer, %err, "refused an HTTPS connection from a trusted proxy: UNOMAIL_PROXY_PROTOCOL is on, so the proxy has to send the PROXY protocol");
+    });
 }

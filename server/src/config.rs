@@ -57,6 +57,8 @@ pub struct Config {
     pub cookie_secure: bool,
     /// Trust `X-Forwarded-For` from these proxies when determining the client address.
     pub trusted_proxies: Vec<ipnet::IpNet>,
+    /// Expect the PROXY protocol from those proxies on the HTTPS port (TLS passthrough).
+    pub proxy_protocol: bool,
     /// Networks whose mail servers are trusted on port 25 like the server itself: their mail is
     /// not checked for SPF/DKIM/DMARC and not greylisted, and they may read `/metrics` without
     /// the token. Loopback is always trusted; private ranges are not, because behind NAT (for
@@ -261,6 +263,7 @@ impl Config {
             web_dir: var("UNOMAIL_WEB_DIR").map(PathBuf::from),
             cookie_secure: parse_bool("UNOMAIL_COOKIE_SECURE", true)?,
             trusted_proxies,
+            proxy_protocol: parse_bool("UNOMAIL_PROXY_PROTOCOL", false)?,
             trusted_networks,
             admin_email: var("UNOMAIL_ADMIN_EMAIL"),
             admin_password: var("UNOMAIL_ADMIN_PASSWORD"),
@@ -359,6 +362,7 @@ impl Config {
             web_dir: None,
             cookie_secure: false,
             trusted_proxies: Vec::new(),
+            proxy_protocol: false,
             trusted_networks: Vec::new(),
             admin_email: None,
             admin_password: None,

@@ -21,6 +21,7 @@ services:
       # UNOMAIL_HTTP_REDIRECT: "true"                   # false only behind a TLS-terminating proxy
       # UNOMAIL_COOKIE_SECURE: "true"                   # false only for local development
       # UNOMAIL_TRUSTED_PROXIES: ""                     # CIDRs whose X-Forwarded-For is trusted
+      # UNOMAIL_PROXY_PROTOCOL: "false"                 # true behind a proxy that passes TLS through and sends the PROXY protocol
       # UNOMAIL_SESSION_TTL: "43200"                    # web session lifetime, seconds
       # UNOMAIL_GRAVATAR: "on"                          # on, off, or URL of a compatible service
       # UNOMAIL_ACME_DIRECTORY: https://acme-v02.api.letsencrypt.org/directory

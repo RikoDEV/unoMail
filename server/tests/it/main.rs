@@ -37,6 +37,7 @@ mod managesieve;
 mod masked_email;
 mod milter;
 mod packages;
+mod proxy_protocol;
 mod resilience;
 mod search;
 mod security_regressions;
