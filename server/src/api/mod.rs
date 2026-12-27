@@ -65,7 +65,7 @@ pub struct PeerAddr(pub SocketAddr);
 #[derive(Debug, Clone, Copy)]
 pub struct ClientIp(pub IpAddr);
 
-fn client_ip(parts: &Parts, state: &AppState) -> IpAddr {
+pub fn client_ip(parts: &Parts, state: &AppState) -> IpAddr {
     let peer = parts.extensions.get::<PeerAddr>().map_or(IpAddr::from([0, 0, 0, 0]), |p| p.0.ip());
     let trusted = |ip: &IpAddr| state.cfg.trusted_proxies.iter().any(|net| net.contains(ip));
     if !trusted(&peer) {

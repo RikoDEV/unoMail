@@ -55,6 +55,21 @@ fn event(uid: &str, summary: &str, start: &str, extra: &str) -> String {
 const HOME: &str = "/dav/calendars/bob@example.org/";
 
 #[tokio::test]
+async fn sign_ins_through_a_trusted_proxy_count_for_the_client() {
+    let env = TestEnv::start_with(|cfg| cfg.trusted_proxies = vec!["198.51.100.0/24".parse().unwrap()]).await;
+    env.domain("example.org").await;
+    env.account("bob@example.org").await;
+    let mut dav = Dav::new(&env, "bob@example.org", "nope");
+    let forwarded = [("x-forwarded-for", "203.0.113.50")];
+    assert_eq!(dav.send("PROPFIND", HOME, &forwarded, "").await.status, StatusCode::UNAUTHORIZED);
+    // Anyone else could write the header themselves.
+    dav.api.peer = "192.0.2.7:40000".parse().unwrap();
+    assert_eq!(dav.send("PROPFIND", HOME, &forwarded, "").await.status, StatusCode::UNAUTHORIZED);
+    let ips: Vec<String> = sqlx::query_scalar("SELECT ip FROM audit_log WHERE action = 'login.failed' ORDER BY id").fetch_all(&env.app.db).await.unwrap();
+    assert_eq!(ips, ["203.0.113.50", "192.0.2.7"]);
+}
+
+#[tokio::test]
 async fn a_calendar_program_discovers_and_synchronises_a_calendar() {
     let env = TestEnv::start().await;
     env.domain("example.org").await;

@@ -40,7 +40,7 @@ use super::{
     store::{self, Access, Calendar, CalendarError, Object},
 };
 use crate::{
-    api::PeerAddr,
+    api::client_ip,
     app::AppState,
     auth::{self, Account, AuthError, Protocol},
     expiring::Expiring,
@@ -727,7 +727,9 @@ async fn handle(state: &AppState, request: Request, ip: std::net::IpAddr) -> Res
 
 /// Entry point for everything below `/dav`.
 pub async fn serve(State(state): State<AppState>, request: Request) -> Response {
-    let ip = request.extensions().get::<PeerAddr>().map_or(std::net::IpAddr::from([0, 0, 0, 0]), |peer| peer.0.ip());
+    let (parts, body) = request.into_parts();
+    let ip = client_ip(&parts, &state);
+    let request = Request::from_parts(parts, body);
     let method = request.method().clone();
     let (minimal, range) = preferences(request.headers());
     let mut response = match handle(&state, request, ip).await {
