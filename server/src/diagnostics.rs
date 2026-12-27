@@ -261,20 +261,11 @@ fn only_public(mut ips: Vec<IpAddr>) -> Vec<IpAddr> {
     ips
 }
 
-/// Resolvers that see the internet's view of DNS. Inside a container the system resolver may
-/// answer the server's own hostname from `/etc/hosts` with a bridge address, and an SPF `a:`
-/// mechanism naming the server would then resolve to that too. DNS over TLS comes first; plain
-/// DNS to the same service helps where port 853 is blocked.
-static PUBLIC_RESOLVERS: LazyLock<Vec<MessageAuthenticator>> = LazyLock::new(|| {
-    [MessageAuthenticator::new_cloudflare_tls(), MessageAuthenticator::new_cloudflare()]
-        .into_iter()
-        .filter_map(|resolver| resolver.inspect_err(|err| tracing::debug!(%err, "public DNS resolver unavailable")).ok())
-        .collect()
-});
+static PUBLIC_RESOLVERS: LazyLock<Vec<MessageAuthenticator>> = LazyLock::new(dns::public_resolvers);
 
 /// The server's public addresses (IPv4 and IPv6), and the resolver that found them, to be used
 /// for checks that must see the same public view.
-async fn public_host_ips<'a>(resolver: Option<&'a MessageAuthenticator>, hostname: &str) -> (Vec<IpAddr>, Option<&'a MessageAuthenticator>) {
+pub async fn public_host_ips<'a>(resolver: Option<&'a MessageAuthenticator>, hostname: &str) -> (Vec<IpAddr>, Option<&'a MessageAuthenticator>) {
     let Some(system) = resolver else { return (Vec::new(), None) };
     for public in PUBLIC_RESOLVERS.iter() {
         match dns::all_ips(public, hostname).await {
@@ -445,8 +436,8 @@ pub async fn domain_report(app: &App, domain: &str, keys: &[DkimKey], mta_sts_mo
         checks.push(check("mta-sts", text!("MTA-STS record"), "TXT", name, format!("v=STSv1; id={id}"), eval, found));
         let policy_host = format!("mta-sts.{domain}");
         let (eval, found) = match resolver {
-            Some(r) => match (dns::all_ips(r, &policy_host).await, dns::all_ips(r, hostname).await) {
-                (Ok(theirs), Ok(ours)) if theirs.iter().any(|ip| ours.contains(ip)) => {
+            Some(r) => match dns::all_ips(r, &policy_host).await {
+                Ok(theirs) if theirs.iter().any(|ip| server_ips.contains(ip)) => {
                     let covered = app.tls.info().domains.iter().any(|d| crate::tls::san_matches(d, &policy_host));
                     if covered {
                         ((Status::Ok, text!("The policy is served by this server.")), theirs.iter().map(ToString::to_string).collect())
@@ -454,7 +445,7 @@ pub async fn domain_report(app: &App, domain: &str, keys: &[DkimKey], mta_sts_mo
                         ((Status::Error, text!("The certificate does not cover {{host}}: add the name in Certificates, or senders cannot read the policy.", host = policy_host)), theirs.iter().map(ToString::to_string).collect())
                     }
                 }
-                (Ok(theirs), _) if !theirs.is_empty() => ((Status::Error, text!("{{host}} points elsewhere; the policy is served by {{hostname}}.", host = policy_host, hostname = hostname)), theirs.iter().map(ToString::to_string).collect()),
+                Ok(theirs) if !theirs.is_empty() => ((Status::Error, text!("{{host}} points elsewhere; the policy is served by {{hostname}}.", host = policy_host, hostname = hostname)), theirs.iter().map(ToString::to_string).collect()),
                 _ => ((Status::Error, text!("{{host}} does not resolve.", host = policy_host)), Vec::new()),
             },
             None => (unknown(), Vec::new()),
@@ -490,7 +481,7 @@ pub async fn domain_report(app: &App, domain: &str, keys: &[DkimKey], mta_sts_mo
     // Reverse DNS of every public address: receivers look up the one they see, IPv4 or IPv6.
     checks.extend(match resolver {
         Some(r) => {
-            let ips = if server_ips.is_empty() { lookup_failed(dns::all_ips(r, hostname).await) } else { Ok(server_ips) };
+            let ips = if server_ips.is_empty() { lookup_failed(dns::all_ips(r, hostname).await) } else { Ok(server_ips.clone()) };
             match ips {
                 Ok(ips) => {
                     let mut names = Vec::with_capacity(ips.len());
@@ -522,11 +513,11 @@ pub async fn domain_report(app: &App, domain: &str, keys: &[DkimKey], mta_sts_mo
     for prefix in ["autoconfig", "autodiscover"] {
         let name = format!("{prefix}.{domain}");
         let (eval, found) = match resolver {
-            Some(r) => match (lookup_failed(dns::all_ips(r, &name).await), dns::all_ips(r, hostname).await) {
-                (Ok(theirs), Ok(ours)) if theirs.iter().any(|ip| ours.contains(ip)) => ((Status::Ok, text!("Mail programs find their settings here.")), theirs.iter().map(ToString::to_string).collect()),
-                (Ok(theirs), _) if !theirs.is_empty() => ((Status::Warning, text!("{{host}} points elsewhere; the settings are served by {{hostname}}.", host = name, hostname = hostname)), theirs.iter().map(ToString::to_string).collect()),
-                (Ok(_), _) => ((Status::Warning, text!("Optional: lets mail programs set themselves up from the address alone.")), Vec::new()),
-                (Err(eval), _) => (eval, Vec::new()),
+            Some(r) => match lookup_failed(dns::all_ips(r, &name).await) {
+                Ok(theirs) if theirs.iter().any(|ip| server_ips.contains(ip)) => ((Status::Ok, text!("Mail programs find their settings here.")), theirs.iter().map(ToString::to_string).collect()),
+                Ok(theirs) if !theirs.is_empty() => ((Status::Warning, text!("{{host}} points elsewhere; the settings are served by {{hostname}}.", host = name, hostname = hostname)), theirs.iter().map(ToString::to_string).collect()),
+                Ok(_) => ((Status::Warning, text!("Optional: lets mail programs set themselves up from the address alone.")), Vec::new()),
+                Err(eval) => (eval, Vec::new()),
             },
             None => (unknown(), Vec::new()),
         };

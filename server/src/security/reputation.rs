@@ -412,9 +412,12 @@ pub async fn check_now(app: &App) -> Option<Status> {
     if app.rt().dnsbl_zones.is_empty() {
         return None;
     }
-    let addresses = crate::dns::all_ips(resolver, &app.cfg.hostname).await.ok()?;
+    let (addresses, _) = crate::diagnostics::public_host_ips(Some(resolver), &app.cfg.hostname).await;
+    if addresses.is_empty() {
+        return None;
+    }
     let mut status = Status { checked_at: now(), ..Default::default() };
-    for ip in addresses.into_iter().filter(|ip| !is_private(*ip)) {
+    for ip in addresses {
         status.addresses.push(ip.to_string());
         for zone in dnsbl_listings(app, ip).await {
             status.listed.push(format!("{ip} {zone}"));

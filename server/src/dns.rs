@@ -34,6 +34,36 @@ pub fn system_resolver(validate: bool) -> Result<hickory_resolver::TokioResolver
     builder.build().map_err(|e| e.to_string())
 }
 
+/// Resolvers that see the internet's view of DNS, for looking up this server's own name. By
+/// default every resolver answers from `/etc/hosts` first, public name servers or not, and
+/// Docker lists a container's own hostname there with its internal address: these never read
+/// it. DNS over TLS comes first, plain DNS to the same service helps where port 853 is blocked,
+/// and the system's name servers where both are.
+pub fn public_resolvers() -> Vec<MessageAuthenticator> {
+    use hickory_resolver::config::{CLOUDFLARE, ResolverConfig, ResolverOpts};
+    let mut configs = vec![
+        (ResolverConfig::tls(&CLOUDFLARE), ResolverOpts::default()),
+        (ResolverConfig::udp_and_tcp(&CLOUDFLARE), ResolverOpts::default()),
+    ];
+    match hickory_resolver::system_conf::read_system_conf() {
+        Ok(system) => configs.push(system),
+        Err(err) => tracing::debug!(%err, "system DNS configuration unavailable"),
+    }
+    configs
+        .into_iter()
+        .filter_map(|(config, options)| {
+            MessageAuthenticator::new(config, without_hosts_file(options))
+                .inspect_err(|err| tracing::debug!(%err, "public DNS resolver unavailable"))
+                .ok()
+        })
+        .collect()
+}
+
+fn without_hosts_file(mut options: hickory_resolver::config::ResolverOpts) -> hickory_resolver::config::ResolverOpts {
+    options.use_hosts_file = hickory_resolver::config::ResolveHosts::Never;
+    options
+}
+
 fn map_err(err: mail_auth::Error) -> DnsError {
     match err {
         mail_auth::Error::Dns(mail_auth::DnsError::RecordNotFound(_)) => DnsError::NotFound,
@@ -159,4 +189,31 @@ pub async fn txt(resolver: &MessageAuthenticator, name: &str) -> Result<Vec<Stri
             _ => None,
         })
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn public_resolvers_do_not_read_the_hosts_file() {
+        use hickory_resolver::config::{ResolveHosts, ResolverOpts};
+        // The default reads it, also for resolvers with public name servers.
+        assert_ne!(ResolverOpts::default().use_hosts_file, ResolveHosts::Never);
+        assert_eq!(without_hosts_file(ResolverOpts::default()).use_hosts_file, ResolveHosts::Never);
+        assert!(public_resolvers().iter().all(|r| r.resolver().options().use_hosts_file == ResolveHosts::Never));
+    }
+
+    /// In a container started with `--hostname one.one.one.one`, where `/etc/hosts` gives that
+    /// name an internal address: `cargo test --lib dns:: -- --ignored`.
+    #[tokio::test]
+    #[ignore = "needs the internet and a hosts file entry"]
+    async fn the_servers_own_name_resolves_to_its_public_addresses() {
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+        let expected: Vec<IpAddr> = vec!["1.1.1.1".parse().unwrap(), "2606:4700:4700::1111".parse().unwrap()];
+        for resolver in public_resolvers() {
+            let found = all_ips(&resolver, "one.one.one.one").await.unwrap();
+            assert!(expected.iter().all(|ip| found.contains(ip)), "{found:?}");
+        }
+    }
 }
