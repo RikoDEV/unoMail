@@ -71,7 +71,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
-          components: clippy
       - uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
       - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2
         with:
@@ -94,7 +93,6 @@ jobs:
           # Address book lookups against a real LDAP directory.
           docker run -d --name ldap -p 10389:10389 ghcr.io/rroemhild/docker-test-openldap:master
           echo "127.0.0.1 host.docker.internal" | sudo tee -a /etc/hosts
-      - run: cargo clippy --all-targets --locked -- -D warnings
       # The S/MIME import runs in the unomail-p12 helper next to the test binaries; nextest
       # builds only the test targets, so build the helper explicitly.
       - run: cargo build --locked --bin unomail-p12
@@ -108,6 +106,28 @@ jobs:
           docker cp pebble:/test/certs/pebble.minica.pem "$RUNNER_TEMP/pebble-root.pem"
           UNOMAIL_PEBBLE_ROOT="$RUNNER_TEMP/pebble-root.pem" cargo test --locked --test it acme_live:: -- --ignored
           cargo test --locked --test it ldap_live:: -- --ignored
+
+  clippy:
+    # Lints in a job of its own: it needs check artifacts, not the test build, so it runs
+    # alongside the tests instead of in front of them.
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: server
+          shared-key: server-clippy
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo clippy --all-targets --locked -- -D warnings
 
   web:
     needs: changes
