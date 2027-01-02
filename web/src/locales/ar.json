@@ -2634,5 +2634,7 @@
   "Require a symbol": "اشتراط رمز",
   "At least one character that is neither a letter nor a digit, such as ! or -": "حرف واحد على الأقل ليس حرفًا ولا رقمًا، مثل ! أو -",
   "Refuse weak passwords": "رفض كلمات المرور الضعيفة",
-  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "يرفض كلمات المرور الشائعة (حتى مع إضافة أرقام أو أحرف مشابهة) والتكرارات وتسلسلات الأحرف وكلمات المرور المبنية على عنوان الحساب نفسه"
+  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "يرفض كلمات المرور الشائعة (حتى مع إضافة أرقام أو أحرف مشابهة) والتكرارات وتسلسلات الأحرف وكلمات المرور المبنية على عنوان الحساب نفسه",
+  "Skip outgoing spam check": "تخطي فحص البريد المزعج الصادر",
+  "Mail this mailbox sends is not checked for spam. The virus scan and sending limits still apply.": "لا يُفحص البريد الذي يرسله هذا الصندوق بحثًا عن البريد المزعج. يبقى فحص الفيروسات وحدود الإرسال ساريين."
 }

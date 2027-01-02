@@ -2442,5 +2442,7 @@
   "Require a symbol": "Symbool verplichten",
   "At least one character that is neither a letter nor a digit, such as ! or -": "Minstens één teken dat geen letter of cijfer is, zoals ! of -",
   "Refuse weak passwords": "Zwakke wachtwoorden weigeren",
-  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "Wijst veelgebruikte wachtwoorden af (ook met toegevoegde cijfers of gelijkende tekens), herhalingen en reeksen van tekens, en wachtwoorden die op het eigen adres van het account zijn gebaseerd"
+  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "Wijst veelgebruikte wachtwoorden af (ook met toegevoegde cijfers of gelijkende tekens), herhalingen en reeksen van tekens, en wachtwoorden die op het eigen adres van het account zijn gebaseerd",
+  "Skip outgoing spam check": "Spamcontrole van uitgaande mail overslaan",
+  "Mail this mailbox sends is not checked for spam. The virus scan and sending limits still apply.": "Mail die deze mailbox verstuurt wordt niet op spam gecontroleerd. De virusscan en verzendlimieten blijven gelden."
 }

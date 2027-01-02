@@ -26,6 +26,7 @@ interface Mailbox {
   outbound_blocked: boolean;
   outbound_blocked_reason: string | null;
   send_only: boolean;
+  outbound_spam_exempt: boolean;
   /** Kept by the server (postmaster@): cannot be deleted. */
   system: boolean;
   /** Submitted over the last hour or so, the window the sending limits are checked against. */
@@ -185,6 +186,7 @@ interface FormState {
   /** Why the server blocked sending by itself (shown while the block lasts). */
   outbound_blocked_reason?: string | null;
   send_only: boolean;
+  outbound_spam_exempt: boolean;
   /** Sending limit overrides as typed; empty uses the server setting. */
   limits: Record<LimitField, string>;
 }
@@ -197,7 +199,7 @@ const NO_LIMITS: Record<LimitField, string> = { max_messages_per_hour: '', max_r
 const limitText = (field: LimitField, value: number | null) => (value === null ? '' : String(field === 'max_message_size' ? Math.round(value / MB) : value));
 const limitValue = (field: LimitField, text: string) => (text.trim() === '' ? null : Number(text) * (field === 'max_message_size' ? MB : 1));
 
-const EMPTY: FormState = { email: '', display_name: '', password: '', role: 'user', quota_mb: '1024', enabled: true, imap_enabled: true, pop3_enabled: true, smtp_enabled: true, outbound_blocked: false, send_only: false, limits: NO_LIMITS };
+const EMPTY: FormState = { email: '', display_name: '', password: '', role: 'user', quota_mb: '1024', enabled: true, imap_enabled: true, pop3_enabled: true, smtp_enabled: true, outbound_blocked: false, send_only: false, outbound_spam_exempt: false, limits: NO_LIMITS };
 
 /** Whether a mailbox uses 2-step sign-in, with a reset for an owner who lost the phone. */
 interface TwoStep {
@@ -278,7 +280,7 @@ export function Mailboxes() {
           display_name: form.display_name, ...(isSuper || form.id !== account?.id ? { quota_bytes } : {}), enabled: form.enabled, imap_enabled: form.imap_enabled, pop3_enabled: form.pop3_enabled,
           smtp_enabled: form.smtp_enabled, send_only: form.send_only,
           // Limits on one's own account are for someone above: the server refuses them from others.
-          ...(isSuper || form.id !== account?.id ? { outbound_blocked: form.outbound_blocked, ...Object.fromEntries(LIMIT_FIELDS.map((field) => [field, limitValue(field, form.limits[field])])) } : {}),
+          ...(isSuper || form.id !== account?.id ? { outbound_blocked: form.outbound_blocked, outbound_spam_exempt: form.outbound_spam_exempt, ...Object.fromEntries(LIMIT_FIELDS.map((field) => [field, limitValue(field, form.limits[field])])) } : {}),
           ...(form.password ? { password: form.password } : {}), ...(isSuper ? { role: form.role } : {}),
         }
       : { email: form.email.trim(), password: form.password, display_name: form.display_name, quota_bytes, ...(isSuper ? { role: form.role } : {}) };
@@ -459,6 +461,17 @@ export function Mailboxes() {
                           ? t('Blocked automatically: {{reason}}', { reason: form.outbound_blocked_reason })
                           : t('The mailbox can no longer send mail; incoming mail still arrives. Set automatically when it goes over its sending limits.')}
                       </Typography>
+                    </>
+                  }
+                />
+              )}
+              {editing && (isSuper || form.id !== account?.id) && (
+                <FormControlLabel
+                  control={<Switch checked={form.outbound_spam_exempt} onChange={(e) => set({ outbound_spam_exempt: e.target.checked })} />}
+                  label={
+                    <>
+                      {t('Skip outgoing spam check')}
+                      <Typography variant="body2" sx={{ color: 'text.secondary' }}>{t('Mail this mailbox sends is not checked for spam. The virus scan and sending limits still apply.')}</Typography>
                     </>
                   }
                 />

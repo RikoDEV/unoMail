@@ -2442,5 +2442,7 @@
   "Require a symbol": "Kräv en symbol",
   "At least one character that is neither a letter nor a digit, such as ! or -": "Minst ett tecken som varken är en bokstav eller en siffra, till exempel ! eller -",
   "Refuse weak passwords": "Avvisa svaga lösenord",
-  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "Avvisar vanliga lösenord (även med tillagda siffror eller liknande tecken), upprepningar och teckenföljder samt lösenord byggda på kontots egen adress"
+  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "Avvisar vanliga lösenord (även med tillagda siffror eller liknande tecken), upprepningar och teckenföljder samt lösenord byggda på kontots egen adress",
+  "Skip outgoing spam check": "Hoppa över spamkontroll av utgående post",
+  "Mail this mailbox sends is not checked for spam. The virus scan and sending limits still apply.": "Post som den här brevlådan skickar spamkontrolleras inte. Virussökningen och sändningsgränserna gäller fortfarande."
 }

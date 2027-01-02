@@ -22,7 +22,7 @@ vulnerability, see the [security policy](../SECURITY.md).
 | Entry point | Who reaches it | Boundary enforced by |
 | --- | --- | --- |
 | SMTP port 25 (MX) | anyone | no authentication offered; recipients must be local (`Relay access denied` otherwise); SPF/DKIM/DMARC/ARC verdicts added by us (skipped only for loopback and `UNOMAIL_TRUSTED_NETWORKS`), forged `Authentication-Results` removed; DNSBL, reputation, greylisting, size and recipient limits; strict CRLF (no SMTP smuggling) |
-| SMTP 587/465 (submission) | users | TLS before AUTH; envelope sender and `From` must be the user's own address, alias or identity; per-account hourly limits with automatic blocking; outbound spam/virus scan |
+| SMTP 587/465 (submission) | users | TLS before AUTH; envelope sender and `From` must be the user's own address, alias or identity; per-account hourly limits with automatic blocking; outbound spam/virus scan (an administrator can exempt a mailbox from the spam check) |
 | LMTP (off by default) | front mail server | only private networks or the allow list; relaying refused |
 | IMAP 993/143, POP3 995 | users | TLS before credentials (`LOGINDISABLED` in plaintext); per-mailbox rights (ACL); literal size limits before reading |
 | ManageSieve 4190 | users | STARTTLS before `AUTHENTICATE`; 1 KiB literals before sign-in, 64 KiB after |

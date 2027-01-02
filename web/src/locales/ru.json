@@ -2538,5 +2538,7 @@
   "Require a symbol": "Требовать символ",
   "At least one character that is neither a letter nor a digit, such as ! or -": "Хотя бы один символ, не являющийся буквой или цифрой, например ! или -",
   "Refuse weak passwords": "Отклонять слабые пароли",
-  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "Отклоняет распространённые пароли (в том числе с добавленными цифрами или похожими символами), повторы и последовательности символов, а также пароли, построенные на адресе самой учётной записи"
+  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "Отклоняет распространённые пароли (в том числе с добавленными цифрами или похожими символами), повторы и последовательности символов, а также пароли, построенные на адресе самой учётной записи",
+  "Skip outgoing spam check": "Не проверять исходящую почту на спам",
+  "Mail this mailbox sends is not checked for spam. The virus scan and sending limits still apply.": "Письма, отправляемые из этого ящика, не проверяются на спам. Антивирусная проверка и лимиты отправки продолжают действовать."
 }

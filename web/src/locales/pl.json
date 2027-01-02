@@ -2538,5 +2538,7 @@
   "Require a symbol": "Wymagaj znaku specjalnego",
   "At least one character that is neither a letter nor a digit, such as ! or -": "Co najmniej jeden znak niebędący literą ani cyfrą, np. ! lub -",
   "Refuse weak passwords": "Odrzucaj słabe hasła",
-  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "Odrzuca popularne hasła (także z dopisanymi cyframi lub podobnymi znakami), powtórzenia i ciągi znaków oraz hasła zbudowane na adresie własnego konta"
+  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "Odrzuca popularne hasła (także z dopisanymi cyframi lub podobnymi znakami), powtórzenia i ciągi znaków oraz hasła zbudowane na adresie własnego konta",
+  "Skip outgoing spam check": "Pomijaj sprawdzanie spamu w poczcie wychodzącej",
+  "Mail this mailbox sends is not checked for spam. The virus scan and sending limits still apply.": "Poczta wysyłana z tej skrzynki nie jest sprawdzana pod kątem spamu. Skanowanie antywirusowe i limity wysyłania nadal obowiązują."
 }

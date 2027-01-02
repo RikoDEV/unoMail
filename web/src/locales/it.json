@@ -2490,5 +2490,7 @@
   "Require a symbol": "Richiedi un simbolo",
   "At least one character that is neither a letter nor a digit, such as ! or -": "Almeno un carattere che non sia una lettera né una cifra, come ! o -",
   "Refuse weak passwords": "Rifiuta le password deboli",
-  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "Rifiuta le password comuni (anche con cifre o caratteri simili aggiunti), ripetizioni e sequenze di caratteri e password basate sull’indirizzo dell’account"
+  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "Rifiuta le password comuni (anche con cifre o caratteri simili aggiunti), ripetizioni e sequenze di caratteri e password basate sull’indirizzo dell’account",
+  "Skip outgoing spam check": "Salta il controllo antispam in uscita",
+  "Mail this mailbox sends is not checked for spam. The virus scan and sending limits still apply.": "La posta inviata da questa casella non viene controllata per lo spam. La scansione antivirus e i limiti di invio restano attivi."
 }

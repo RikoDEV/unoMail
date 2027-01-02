@@ -2394,5 +2394,7 @@
   "Require a symbol": "要求符号",
   "At least one character that is neither a letter nor a digit, such as ! or -": "至少一个既不是字母也不是数字的字符，如 ! 或 -",
   "Refuse weak passwords": "拒绝弱密码",
-  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "拒绝常见密码（包括添加了数字或相似字符的）、重复或连续的字符，以及基于账户自身地址的密码"
+  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "拒绝常见密码（包括添加了数字或相似字符的）、重复或连续的字符，以及基于账户自身地址的密码",
+  "Skip outgoing spam check": "跳过外发垃圾邮件检查",
+  "Mail this mailbox sends is not checked for spam. The virus scan and sending limits still apply.": "此邮箱发送的邮件不进行垃圾邮件检查。病毒扫描和发送限制仍然有效。"
 }

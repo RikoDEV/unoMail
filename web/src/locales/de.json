@@ -2442,5 +2442,7 @@
   "Require a symbol": "Sonderzeichen verlangen",
   "At least one character that is neither a letter nor a digit, such as ! or -": "Mindestens ein Zeichen, das weder Buchstabe noch Ziffer ist, etwa ! oder -",
   "Refuse weak passwords": "Schwache Passwörter ablehnen",
-  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "Lehnt häufige Passwörter (auch mit angehängten Ziffern oder ähnlichen Zeichen), Wiederholungen und Zeichenfolgen sowie Passwörter ab, die auf der eigenen Adresse des Kontos beruhen"
+  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "Lehnt häufige Passwörter (auch mit angehängten Ziffern oder ähnlichen Zeichen), Wiederholungen und Zeichenfolgen sowie Passwörter ab, die auf der eigenen Adresse des Kontos beruhen",
+  "Skip outgoing spam check": "Spamprüfung ausgehender E-Mails überspringen",
+  "Mail this mailbox sends is not checked for spam. The virus scan and sending limits still apply.": "Von diesem Postfach gesendete E-Mails werden nicht auf Spam geprüft. Virenprüfung und Sendelimits gelten weiterhin."
 }

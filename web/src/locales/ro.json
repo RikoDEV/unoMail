@@ -2490,5 +2490,7 @@
   "Require a symbol": "Cere un simbol",
   "At least one character that is neither a letter nor a digit, such as ! or -": "Cel puțin un caracter care nu este literă sau cifră, precum ! sau -",
   "Refuse weak passwords": "Refuză parolele slabe",
-  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "Respinge parolele comune (și cu cifre sau caractere asemănătoare adăugate), repetările și secvențele de caractere și parolele construite pe adresa contului"
+  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "Respinge parolele comune (și cu cifre sau caractere asemănătoare adăugate), repetările și secvențele de caractere și parolele construite pe adresa contului",
+  "Skip outgoing spam check": "Omite verificarea spam la trimitere",
+  "Mail this mailbox sends is not checked for spam. The virus scan and sending limits still apply.": "Mesajele trimise din această căsuță nu sunt verificate pentru spam. Scanarea antivirus și limitele de trimitere se aplică în continuare."
 }

@@ -2442,5 +2442,7 @@
   "Require a symbol": "Simge iste",
   "At least one character that is neither a letter nor a digit, such as ! or -": "Harf veya rakam olmayan en az bir karakter, örneğin ! veya -",
   "Refuse weak passwords": "Zayıf parolaları reddet",
-  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "Yaygın parolaları (eklenmiş rakamlar veya benzer karakterlerle de), tekrarları ve karakter dizilerini, ayrıca hesabın kendi adresine dayanan parolaları reddeder"
+  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "Yaygın parolaları (eklenmiş rakamlar veya benzer karakterlerle de), tekrarları ve karakter dizilerini, ayrıca hesabın kendi adresine dayanan parolaları reddeder",
+  "Skip outgoing spam check": "Giden spam denetimini atla",
+  "Mail this mailbox sends is not checked for spam. The virus scan and sending limits still apply.": "Bu posta kutusunun gönderdiği iletiler spam denetiminden geçmez. Virüs taraması ve gönderim sınırları geçerli olmaya devam eder."
 }

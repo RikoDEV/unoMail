@@ -673,9 +673,9 @@ pub async fn submit(app: &App, sub: Submission<'_>) -> Outcome {
         return Outcome::Rejected("554 5.5.1 No valid recipients".into());
     }
     // A mailbox's own size and recipient limits can only tighten the server's.
-    let limits: sqlx::Result<(Option<i64>, Option<i64>)> =
-        sqlx::query_as("SELECT max_message_size, max_recipients FROM accounts WHERE id = ?").bind(account.id).fetch_one(&app.db).await;
-    let (max_size, max_recipients) = match limits {
+    let limits: sqlx::Result<(Option<i64>, Option<i64>, bool)> =
+        sqlx::query_as("SELECT max_message_size, max_recipients, outbound_spam_exempt FROM accounts WHERE id = ?").bind(account.id).fetch_one(&app.db).await;
+    let (max_size, max_recipients, spam_exempt) = match limits {
         Ok(limits) => limits,
         Err(err) => return internal("sending limit lookup failed", err),
     };
@@ -797,7 +797,7 @@ pub async fn submit(app: &App, sub: Submission<'_>) -> Outcome {
 
     let recipient_list: Vec<String> = sub.recipients.iter().map(|a| a.to_string()).collect();
     let sender = sub.sender.to_string();
-    let scan = if rt.spam_check_outbound {
+    let scan = if rt.spam_check_outbound && !spam_exempt {
         rspamd::scan(app, ScanRequest { ip: sub.ip, helo: &app.cfg.hostname, sender: &sender, recipients: &recipient_list, user: Some(&account.email), raw: sub.raw }).await
     } else {
         Ok(None)

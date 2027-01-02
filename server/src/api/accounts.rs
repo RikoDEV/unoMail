@@ -32,6 +32,8 @@ pub struct AccountRow {
     outbound_blocked: bool,
     outbound_blocked_reason: Option<String>,
     send_only: bool,
+    /// Outgoing mail of this mailbox is not checked for spam.
+    outbound_spam_exempt: bool,
     /// Kept by the server (postmaster@): cannot be deleted.
     system: bool,
     created_at: i64,
@@ -55,7 +57,7 @@ pub struct AccountList {
 }
 
 const SELECT: &str = "SELECT id, domain_id, email, display_name, role, quota_bytes, used_bytes, enabled, imap_enabled, \
-     pop3_enabled, smtp_enabled, outbound_blocked, outbound_blocked_reason, send_only, system, created_at,      max_messages_per_hour, max_recipients_per_hour, max_message_size, max_recipients,      (SELECT COALESCE(SUM(messages), 0) FROM outbound_stats WHERE account_id = accounts.id AND bucket >= unixepoch() / 3600 - 1) AS sent_messages,      (SELECT COALESCE(SUM(recipients), 0) FROM outbound_stats WHERE account_id = accounts.id AND bucket >= unixepoch() / 3600 - 1) AS sent_recipients      FROM accounts";
+     pop3_enabled, smtp_enabled, outbound_blocked, outbound_blocked_reason, send_only, outbound_spam_exempt, system, created_at,      max_messages_per_hour, max_recipients_per_hour, max_message_size, max_recipients,      (SELECT COALESCE(SUM(messages), 0) FROM outbound_stats WHERE account_id = accounts.id AND bucket >= unixepoch() / 3600 - 1) AS sent_messages,      (SELECT COALESCE(SUM(recipients), 0) FROM outbound_stats WHERE account_id = accounts.id AND bucket >= unixepoch() / 3600 - 1) AS sent_recipients      FROM accounts";
 
 async fn load(state: &AppState, id: i64) -> ApiResult<AccountRow> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!("{SELECT} WHERE id = ?")))
@@ -180,6 +182,7 @@ pub struct UpdateAccount {
     smtp_enabled: Option<bool>,
     outbound_blocked: Option<bool>,
     send_only: Option<bool>,
+    outbound_spam_exempt: Option<bool>,
     /// Sending limit overrides: `null` returns to the server setting.
     #[serde(default, with = "super::domains::double_option")]
     max_messages_per_hour: Option<Option<i64>>,
@@ -216,7 +219,7 @@ pub async fn update(
         return Err(ApiError::bad("you cannot disable your own account"));
     }
     let limits = [req.max_messages_per_hour, req.max_recipients_per_hour, req.max_message_size, req.max_recipients];
-    if is_self && !session.is_super() && (req.quota_bytes.is_some() || req.outbound_blocked.is_some() || limits.iter().any(Option::is_some)) {
+    if is_self && !session.is_super() && (req.quota_bytes.is_some() || req.outbound_blocked.is_some() || req.outbound_spam_exempt.is_some() || limits.iter().any(Option::is_some)) {
         return Err(ApiError::Forbidden);
     }
     if limits.iter().any(|limit| limit.flatten().is_some_and(|v| v < 1)) {
@@ -247,7 +250,7 @@ pub async fn update(
         "UPDATE accounts SET display_name = ?, role = ?, quota_bytes = ?, enabled = ?, imap_enabled = ?, pop3_enabled = ?,
             smtp_enabled = ?, outbound_blocked = ?, outbound_blocked_reason = CASE WHEN ? THEN outbound_blocked_reason ELSE NULL END,
             send_only = ?, password_hash = COALESCE(?, password_hash), max_messages_per_hour = ?, max_recipients_per_hour = ?,
-            max_message_size = ?, max_recipients = ?
+            max_message_size = ?, max_recipients = ?, outbound_spam_exempt = ?
          WHERE id = ?",
     )
     .bind(&display_name)
@@ -265,6 +268,7 @@ pub async fn update(
     .bind(req.max_recipients_per_hour.unwrap_or(current.max_recipients_per_hour))
     .bind(req.max_message_size.unwrap_or(current.max_message_size))
     .bind(req.max_recipients.unwrap_or(current.max_recipients))
+    .bind(req.outbound_spam_exempt.unwrap_or(current.outbound_spam_exempt))
     .bind(id)
     .execute(&mut *tx)
     .await?;
@@ -299,6 +303,9 @@ pub async fn update(
     }
     if limits.iter().any(Option::is_some) {
         changes.push("sending_limits");
+    }
+    if req.outbound_spam_exempt.is_some_and(|exempt| exempt != current.outbound_spam_exempt) {
+        changes.push(if current.outbound_spam_exempt { "spam_check_on" } else { "spam_check_off" });
     }
     if unblocking {
         changes.push("outbound_unblocked");

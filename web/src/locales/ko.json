@@ -2394,5 +2394,7 @@
   "Require a symbol": "기호 필수",
   "At least one character that is neither a letter nor a digit, such as ! or -": "문자도 숫자도 아닌 문자 1개 이상(예: ! 또는 -)",
   "Refuse weak passwords": "약한 비밀번호 거부",
-  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "흔한 비밀번호(숫자나 비슷한 문자를 덧붙인 것 포함), 반복되거나 연속된 문자, 계정 자신의 주소를 바탕으로 한 비밀번호를 거부합니다"
+  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "흔한 비밀번호(숫자나 비슷한 문자를 덧붙인 것 포함), 반복되거나 연속된 문자, 계정 자신의 주소를 바탕으로 한 비밀번호를 거부합니다",
+  "Skip outgoing spam check": "발신 스팸 검사 건너뛰기",
+  "Mail this mailbox sends is not checked for spam. The virus scan and sending limits still apply.": "이 사서함에서 보내는 메일은 스팸 검사를 하지 않습니다. 바이러스 검사와 발송 제한은 계속 적용됩니다."
 }

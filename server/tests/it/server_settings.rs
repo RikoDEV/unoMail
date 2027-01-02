@@ -66,6 +66,21 @@ async fn spam_and_virus_checks_can_be_switched_off_per_direction() {
 }
 
 #[tokio::test]
+async fn a_mailbox_can_be_exempt_from_the_outgoing_spam_check() {
+    let rspamd = fake_rspamd("reject", 20.0).await;
+    let env = TestEnv::start_with(move |cfg| cfg.rspamd_url = Some(rspamd)).await;
+    env.domain("example.org").await;
+    let bob = env.account("bob@example.org").await;
+    let msg = message("bob@example.org", "bob@example.org", "Out", "x");
+    let mut s = submission(&env, "bob@example.org").await;
+    assert!(s.send_mail("bob@example.org", &["bob@example.org"], &msg).await.starts_with("554"));
+
+    sqlx::query("UPDATE accounts SET outbound_spam_exempt = 1 WHERE id = ?").bind(bob.id).execute(&env.app.db).await.unwrap();
+    assert!(s.send_mail("bob@example.org", &["bob@example.org"], &msg).await.starts_with("250"));
+    assert_eq!(env.inbox(&bob).await.len(), 1);
+}
+
+#[tokio::test]
 async fn spam_gets_a_subject_mark_from_the_chosen_score() {
     let rspamd = fake_rspamd("no action", 7.5).await;
     let env = TestEnv::start_with(move |cfg| cfg.rspamd_url = Some(rspamd)).await;

@@ -2538,5 +2538,7 @@
   "Require a symbol": "Vyžadovať symbol",
   "At least one character that is neither a letter nor a digit, such as ! or -": "Aspoň jeden znak, ktorý nie je písmeno ani číslica, napríklad ! alebo -",
   "Refuse weak passwords": "Odmietať slabé heslá",
-  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "Odmieta bežné heslá (aj s pripojenými číslicami alebo podobnými znakmi), opakovania a postupnosti znakov a heslá postavené na adrese vlastného účtu"
+  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "Odmieta bežné heslá (aj s pripojenými číslicami alebo podobnými znakmi), opakovania a postupnosti znakov a heslá postavené na adrese vlastného účtu",
+  "Skip outgoing spam check": "Nekontrolovať odchádzajúcu poštu na spam",
+  "Mail this mailbox sends is not checked for spam. The virus scan and sending limits still apply.": "Pošta odosielaná z tejto schránky sa nekontroluje na spam. Antivírusová kontrola a limity odosielania platia naďalej."
 }

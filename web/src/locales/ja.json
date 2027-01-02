@@ -2394,5 +2394,7 @@
   "Require a symbol": "記号を必須にする",
   "At least one character that is neither a letter nor a digit, such as ! or -": "文字でも数字でもない文字を1つ以上（例: ! や -）",
   "Refuse weak passwords": "弱いパスワードを拒否する",
-  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "よくあるパスワード（数字や似た文字を足したものを含む）、繰り返しや連続した文字、アカウント自身のアドレスに基づくパスワードを拒否します"
+  "Turns down common passwords (also with digits or look-alike characters added), repeated or sequential characters, and passwords built on the account’s own address": "よくあるパスワード（数字や似た文字を足したものを含む）、繰り返しや連続した文字、アカウント自身のアドレスに基づくパスワードを拒否します",
+  "Skip outgoing spam check": "送信メールの迷惑メールチェックを省略",
+  "Mail this mailbox sends is not checked for spam. The virus scan and sending limits still apply.": "このメールボックスから送信するメールは迷惑メールチェックを行いません。ウイルススキャンと送信制限は引き続き適用されます。"
 }
